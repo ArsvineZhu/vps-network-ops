@@ -46,3 +46,5 @@ Thumbs.db
 dist/
 temp/
 *.egg-info/
+tests/vm/inventory.yaml
+secrets.vault.yaml

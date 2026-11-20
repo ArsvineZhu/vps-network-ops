@@ -1,0 +1,8 @@
+[Unit]
+Description=Sample VPS provider usage and refresh private subscription headers
+After=vps-boot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/vps-ops/node.pyz quota-sample
+UMask=0077

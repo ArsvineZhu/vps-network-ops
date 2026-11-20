@@ -1,2 +1,4 @@
-recursive-include system *
-global-exclude *.pyc *.o
+include artifacts.lock.yaml
+recursive-include ansible *
+recursive-include system/tcpfp/mirage-syn *.go go.mod go.sum *.md *.txt
+recursive-include src/vps_ops/render/assets *

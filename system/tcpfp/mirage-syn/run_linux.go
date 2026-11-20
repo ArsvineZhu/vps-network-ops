@@ -83,10 +83,7 @@ func Run(ctx context.Context, cfg Config) (result error) {
 	interval, _ := time.ParseDuration(cfg.SYN.StatusInterval)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	flags := uint32(nfqueue.NfQaCfgFlagGSO)
-	if cfg.SYN.FailureMode == "open" {
-		flags |= nfqueue.NfQaCfgFlagFailOpen
-	}
+	flags := uint32(nfqueue.NfQaCfgFlagGSO | nfqueue.NfQaCfgFlagFailOpen)
 	queue, err := nfqueue.Open(&nfqueue.Config{NfQueue: cfg.SYN.QueueNum, AfFamily: unix.AF_INET,
 		MaxPacketLen: 65531, MaxQueueLen: 4096, Copymode: nfqueue.NfQnlCopyPacket,
 		Flags: flags, WriteTimeout: time.Second})

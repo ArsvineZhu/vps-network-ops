@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily encrypted VPS Network Ops backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=45min
+
+[Install]
+WantedBy=timers.target

@@ -1,31 +1,40 @@
-"""Atomic service and private configuration writes."""
+"""Durable private writes shared by the controller and standard-library node helper."""
 
 import json
 import os
+import tempfile
 from pathlib import Path
 
 
-def save(path, data, mode=0o600, *, group: int | None = None):
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    content = data if isinstance(data, str) else json.dumps(data, indent=2) + "\n"
-    if p.exists() and p.read_bytes() == content.encode("utf-8"):
-        if group is not None:
-            os.chown(p, -1, group)
-        p.chmod(mode)
-        return
-    import tempfile
+def canonical_json(value) -> bytes:
+    return (
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    ).encode()
 
-    fd, name = tempfile.mkstemp(dir=p.parent, prefix="." + p.name)
+
+def fsync_directory(path: Path) -> None:
+    if os.name == "posix":
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def atomic_write(path: Path, content: bytes, mode: int = 0o600) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError("Refusing to replace a symbolic link")
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
     temporary = Path(name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), mode)
             stream.write(content)
-            if group is not None:
-                os.fchown(stream.fileno(), -1, group)
             stream.flush()
             os.fsync(stream.fileno())
-        temporary.chmod(mode)
-        os.replace(temporary, p)
+        os.replace(temporary, path)
+        fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)

@@ -1,25 +1,19 @@
-# 开发与检查
+# 构建与检查
 
-在仓库根目录执行。Python 项目依赖由 `uv.lock` 固定，Node 工具由 `package-lock.json` 固定，Go 模块依赖由 `go.sum` 固定。
-
-开发环境使用 Python 3.14、uv、Go 1.27、Node.js 24、clang、clang-format、libbpf 头文件、ShellCheck、shfmt 和 Caddy。服务器运行 Python 3.12，代码支持 Python 3.12 及以上版本。在 Ubuntu 中可安装系统工具：
+控制端用 Linux 或 WSL、uv 管理的 Python 3.14、Go 1.27.4 和 Node.js。目标辅助程序独立兼容 Python 3.12，安装时只复制 zipapp。
 
 ```sh
-sudo apt install clang clang-format libbpf-dev shellcheck shfmt
-uv sync --locked
+uv sync --locked --python 3.14
 npm ci
+make check
 ```
+
+只修改 Python 时，可执行 `uv run ruff check src tests`、`uv run basedpyright` 和相关 `uv run pytest` 用例。SYN 处理器在 `system/tcpfp/mirage-syn` 用 `go test ./...` 验证。部署安装包用 `uv build --wheel` 构建。
+
+真实网络检查使用专用虚拟机。在 `tests/vm/inventory.yaml` 中配置测试节点，每个节点明确声明 `purpose: integration-test`。为测试机配置单独的 SSH 密钥、工作区和证书；先验证 300 秒回滚，再验证协议及失败路径。
 
 ```sh
-make fmt        # 格式化 Python、Go、Shell、C 和配置文档
-make lint       # 格式、lint、go vet、Staticcheck、ShellCheck 和 clang 静态分析
-make typecheck  # BasedPyright
-make build      # 构建 Linux AMD64 队列进程和 eBPF 对象，编译检查 Python
-make test       # Python 和 Go 测试
-make check      # 运行以上检查及构建
-uv run --python 3.12 pytest  # 检查服务器的 Python 版本
+uv run pytest tests/integration --inventory tests/vm/inventory.yaml
 ```
 
-`build/mirage-syn` 和 `build/syn_rewrite.o` 是部署产物。Windows 上可在 WSL 中运行完整命令；Python 与 Go 的格式化和类型工具也可直接在 Windows 运行。VS Code 的推荐扩展、保存时格式化和构建任务位于 `.vscode/`。
-
-Python 的配置与测试在 `pyproject.toml`，Go 模块在 `system/tcpfp/mirage-syn/`。按修改范围运行相关检查；涉及服务器路径时使用实际服务进行验证。
+固定 sing-box 的字段验证见[上游配置检查](superpowers/evidence/checks/check-core-configs.py)。正式协议测试应在证书、cover 和真实监听可用后执行。

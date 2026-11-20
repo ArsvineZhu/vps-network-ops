@@ -1,0 +1,85 @@
+---
+- name: Validate pinned artifact metadata
+  ansible.builtin.assert:
+    that:
+      - vps_artifact.name in ['sing-box', 'caddy', 'acme.sh', 'tailscale', 'restic']
+      - vps_artifact.version is match('^[0-9][0-9A-Za-z.+-]*$')
+      - vps_artifact.sha256 is match('^[a-f0-9]{64}$')
+      - vps_artifact.executable is match('^[a-z][a-z0-9.-]*$')
+      - vps_artifact.url is match('^https://')
+      - vps_artifact.archive in ['tar.gz', 'tgz', 'bz2', 'binary']
+
+- name: Check whether the locked artifact was installed
+  ansible.builtin.stat:
+    path: "/opt/vps-ops/{{ vps_artifact.name }}/{{ vps_artifact.version }}/.{{ vps_artifact.sha256 }}"
+  register: vps_artifact_ready
+
+- name: Install a locked artifact
+  when: not vps_artifact_ready.stat.exists
+  vars:
+    vps_artifact_dir: "/opt/vps-ops/{{ vps_artifact.name }}/{{ vps_artifact.version }}"
+    vps_artifact_cache: "/var/cache/vps-ops/{{ vps_artifact.sha256 }}"
+  block:
+    - name: Download and verify the selected architecture artifact
+      ansible.builtin.get_url:
+        url: "{{ vps_artifact.url }}"
+        dest: "{{ vps_artifact_cache }}"
+        checksum: "sha256:{{ vps_artifact.sha256 }}"
+        mode: "0600"
+        timeout: 60
+
+    - name: Create the immutable version directory
+      ansible.builtin.file:
+        path: "{{ vps_artifact_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Extract pinned component archive
+      ansible.builtin.unarchive:
+        src: "{{ vps_artifact_cache }}"
+        dest: "{{ vps_artifact_dir }}"
+        remote_src: true
+        owner: root
+        group: root
+        extra_opts:
+          - "--strip-components={{ vps_artifact.strip_components | default(1 if vps_artifact.name in ['sing-box', 'tailscale', 'acme.sh'] else 0) }}"
+      when: vps_artifact.archive in ['tar.gz', 'tgz']
+
+    - name: Install a standalone binary
+      ansible.builtin.copy:
+        src: "{{ vps_artifact_cache }}"
+        dest: "{{ vps_artifact_dir }}/{{ vps_artifact.executable }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+      when: vps_artifact.archive == 'binary'
+
+    - name: Decompress a standalone binary
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import bz2, shutil, sys; shutil.copyfileobj(bz2.open(sys.argv[1], 'rb'), open(sys.argv[2], 'wb'))"
+          - "{{ vps_artifact_cache }}"
+          - "{{ vps_artifact_dir }}/{{ vps_artifact.executable }}"
+      when: vps_artifact.archive == 'bz2'
+      changed_when: true
+
+    - name: Set and verify executable permissions
+      ansible.builtin.file:
+        path: "{{ vps_artifact_dir }}/{{ vps_artifact.executable }}"
+        owner: root
+        group: root
+        mode: "0755"
+        state: file
+
+    - name: Mark verified installation complete
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ vps_artifact_dir }}/.{{ vps_artifact.sha256 }}"
+        owner: root
+        group: root
+        mode: "0644"

@@ -60,10 +60,9 @@ func Check(ctx context.Context, c Config, w io.Writer) error {
 	if _, err := net.InterfaceByName(c.Interface); err != nil {
 		return err
 	}
-	expected := map[string]string{"tcp_sack": "1", "tcp_window_scaling": "1", "tcp_timestamps": "0", "ip_default_ttl": "129"}
+	expected := map[string]string{"tcp_sack": "1", "tcp_window_scaling": "1", "tcp_timestamps": "0"}
 	if c.SYN.Profile == "ios" {
 		expected["tcp_timestamps"] = "1"
-		expected["ip_default_ttl"] = "65"
 	}
 	for key, want := range expected {
 		data, err := os.ReadFile("/proc/sys/net/ipv4/" + key)

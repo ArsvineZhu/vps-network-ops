@@ -1,0 +1,48 @@
+{
+  "entries": {
+    "86fcab64-1a32-4c6e-a7d1-f12620333d80": {
+      "device_id": "86fcab64-1a32-4c6e-a7d1-f12620333d80",
+      "auth_names": [
+        "p_f640be545f3b4a99997f0551375b07ce__v_f0e5417ed0be4da795beecaf4a658fe4"
+      ],
+      "singbox_users": [
+        {
+          "file": "singbox/public.json",
+          "inbound_tag": "in_reality",
+          "auth_name": "p_f640be545f3b4a99997f0551375b07ce__v_f0e5417ed0be4da795beecaf4a658fe4"
+        },
+        {
+          "file": "singbox/public.json",
+          "inbound_tag": "in_hy2",
+          "auth_name": "p_f640be545f3b4a99997f0551375b07ce__v_f0e5417ed0be4da795beecaf4a658fe4"
+        },
+        {
+          "file": "singbox/public.json",
+          "inbound_tag": "in_anytls",
+          "auth_name": "p_f640be545f3b4a99997f0551375b07ce__v_f0e5417ed0be4da795beecaf4a658fe4"
+        }
+      ],
+      "caddy_routes": [
+        {
+          "file": "caddy/sub.json",
+          "id": "sub_86fcab641a324c6ea7d1f12620333d80",
+          "token_sha256": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0"
+        }
+      ],
+      "subscription_root": "subscriptions/86fcab64-1a32-4c6e-a7d1-f12620333d80",
+      "wireguard_peers": [
+        {
+          "file": "wireguard/clients-model.json",
+          "public_key": "Xf7dO2vUf2+ijuFdlp1bsOpTd01Ii9r53xxuASSz7yI="
+        }
+      ],
+      "source_cidrs": [
+        "10.88.0.2/32"
+      ],
+      "instances": [
+        "vps-public.service",
+        "vps-transit.service"
+      ]
+    }
+  }
+}

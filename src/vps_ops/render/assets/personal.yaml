@@ -1,0 +1,194 @@
+groups:
+  - name: GLOBAL
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: GitHub
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: YouTube
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Google
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Telegram
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Netflix
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Disney
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Spotify
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Bilibili
+    type: select
+    proxies:
+      - DIRECT
+      - Nodes
+  - name: China
+    type: select
+    proxies:
+      - DIRECT
+      - Nodes
+  - name: Private
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: OpenAI
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Anthropic-Direct (TCP only)
+    type: select
+    proxies:
+      - DIRECT
+    disable-udp: true
+    hidden: true
+  - name: Anthropic
+    type: select
+    proxies:
+      - REJECT
+      - Nodes
+      - Anthropic-Direct (TCP only)
+    default-selected: REJECT
+  - name: Google AI
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Grok
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: AI-Coding
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: AI-Other
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Steam
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Gaming
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Game Downloads
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Development
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Apple
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Microsoft
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+  - name: Linux
+    type: select
+    proxies:
+      - Nodes
+      - DIRECT
+rules:
+  - AND,((IP-CIDR,${server_ipv4}/32,no-resolve),(DST-PORT,${ssh_port}),(NETWORK,TCP)),DIRECT
+  - AND,((IP-CIDR,${server_ipv4}/32,no-resolve),(DST-PORT,${subscription_port}),(NETWORK,TCP)),DIRECT
+  - AND,((NETWORK,TCP),(RULE-SET,openai-custom)),OpenAI
+  - RULE-SET,ads,REJECT
+  - RULE-SET,anthropic,Anthropic
+  - NETWORK,udp,Nodes
+  - NETWORK,udp,REJECT
+  - RULE-SET,openai,OpenAI
+  - RULE-SET,google-ai,Google AI
+  - RULE-SET,cursor,AI-Coding
+  - RULE-SET,copilot,AI-Coding
+  - RULE-SET,x-ai,Grok
+  - RULE-SET,ai-other,AI-Other
+  - RULE-SET,github,GitHub
+  - RULE-SET,youtube,YouTube
+  - RULE-SET,google,Google
+  - RULE-SET,telegram,Telegram
+  - RULE-SET,telegram-ip,Telegram,no-resolve
+  - RULE-SET,netflix,Netflix
+  - RULE-SET,disney,Disney
+  - RULE-SET,spotify,Spotify
+  - RULE-SET,bilibili,Bilibili
+  - RULE-SET,game-download,Game Downloads
+  - RULE-SET,steam-cn,Game Downloads
+  - RULE-SET,steam,Steam
+  - RULE-SET,epicgames,Gaming
+  - RULE-SET,blizzard,Gaming
+  - RULE-SET,docker,Development
+  - RULE-SET,developer,Development
+  - RULE-SET,apple-cn,DIRECT
+  - RULE-SET,microsoft-cn,DIRECT
+  - RULE-SET,apple,Apple
+  - RULE-SET,microsoft,Microsoft
+  - RULE-SET,linux-canonical,Linux
+  - RULE-SET,linux-debian,Linux
+  - RULE-SET,linux-archlinux,Linux
+  - RULE-SET,linux-fedora,Linux
+  - RULE-SET,private,Private
+  - RULE-SET,loyal-proxy,Nodes
+  - RULE-SET,loyal-direct,China
+  - RULE-SET,cn,China
+  - RULE-SET,geoip-cn,China,no-resolve
+  - MATCH,Nodes
+inline:
+  openai-custom:
+    type: inline
+    behavior: domain
+    payload:
+      - +.ct.sendgrid.net
+      - +.intercom.io
+      - +.intercomcdn.com
+      - cdn.openaimerge.com
+      - cdn.workos.com
+      - challenges.cloudflare.com
+      - forwarder.workos.com
+      - frontend-apps-multi-region.workos.com
+      - humb.apple.com
+      - images.workoscdn.com
+      - js.stripe.com
+      - o207216.ingest.sentry.io
+      - o33249.ingest.sentry.io
+      - rum.browser-intake-datadoghq.com
+      - setup.workos.com
+      - workos.imgix.net

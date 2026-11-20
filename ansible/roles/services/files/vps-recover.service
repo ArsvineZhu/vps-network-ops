@@ -1,0 +1,8 @@
+[Unit]
+Description=Restore the last confirmed VPS Network Ops release
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/vps-ops/node.pyz recover
+TimeoutStartSec=180
+UMask=0077

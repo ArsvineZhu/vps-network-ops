@@ -1,0 +1,9 @@
+[Unit]
+Description=VPS network workloads
+
+[Slice]
+CPUWeight=120
+IOWeight=120
+MemoryHigh=25%
+MemoryMax=35%
+TasksMax=300

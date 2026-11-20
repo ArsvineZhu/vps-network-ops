@@ -1,0 +1,48 @@
+---
+- name: Create private backup configuration directory
+  ansible.builtin.file:
+    path: /etc/vps-ops/backup
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install backup credentials and declared paths
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/vps-ops/backup/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - { name: repository, content: "{{ vps_backup_repository }}" }
+    - { name: password, content: "{{ vps_backup_password }}" }
+    - { name: ssh-key, content: "{{ vps_backup_ssh_key }}" }
+    - { name: known-hosts, content: "{{ vps_backup_known_hosts }}" }
+    - { name: paths, content: "{{ (vps_backup_paths + ['']) | join('\n') }}" }
+  no_log: true
+  diff: false
+
+- name: Install fixed node backup command
+  ansible.builtin.copy:
+    src: backup.sh
+    dest: /usr/local/libexec/vps-ops/backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install backup service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [vps-backup.service, vps-backup.timer]
+
+- name: Schedule encrypted node backups
+  ansible.builtin.systemd_service:
+    name: vps-backup.timer
+    daemon_reload: true
+    enabled: true
+    state: started

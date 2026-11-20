@@ -54,8 +54,8 @@ func (c Config) Validate() error {
 	if _, err := c.Profile(); err != nil {
 		return err
 	}
-	if c.SYN.FailureMode != "strict" && c.SYN.FailureMode != "open" {
-		return fmt.Errorf("syn.failure_mode must be strict or open")
+	if c.SYN.FailureMode != "open" {
+		return fmt.Errorf("syn.failure_mode must be open")
 	}
 	interval, err := time.ParseDuration(c.SYN.StatusInterval)
 	if err != nil || interval < time.Second || interval > time.Hour {

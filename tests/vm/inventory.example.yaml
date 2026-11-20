@@ -1,0 +1,11 @@
+all:
+  hosts:
+    lab-ubuntu24:
+      purpose: integration-test
+      ansible_host: 127.0.0.1
+      ansible_port: 23042
+      ansible_user: vps-admin
+      ansible_ssh_private_key_file: /path/to/isolated/test-key
+      workspace: /path/to/linux/test-workspace
+      vault_password_file: /path/to/test-vault-password-file
+      node_id: edge

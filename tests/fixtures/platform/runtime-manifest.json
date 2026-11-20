@@ -1,0 +1,77 @@
+{
+  "node_id": "edge",
+  "generation": "1111111111111111111111111111111111111111111111111111111111111111",
+  "input_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+  "security_epoch": 0,
+  "previous_generation": null,
+  "device_index_file": "device-index.json",
+  "binary_versions": {
+    "sing-box": "1.14.4",
+    "caddy": "2.11.9",
+    "acme.sh": "3.1.6"
+  },
+  "files": [
+    {
+      "path": "singbox/public.json",
+      "target": "/etc/vps-ops/singbox/public.json",
+      "kind": "singbox",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "owner": "root",
+      "group": "vps-proxy",
+      "mode": "0640",
+      "secret": true,
+      "consumers": [
+        "vps-public.service"
+      ]
+    },
+    {
+      "path": "caddy/sub.json",
+      "target": "/etc/vps-ops/caddy/sub.json",
+      "kind": "caddy",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "owner": "root",
+      "group": "vps-sub",
+      "mode": "0640",
+      "secret": true,
+      "consumers": [
+        "vps-sub.service"
+      ]
+    },
+    {
+      "path": "wireguard/clients-model.json",
+      "target": "/etc/vps-ops/wireguard/clients-model.json",
+      "kind": "wireguard-model",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "owner": "root",
+      "group": "root",
+      "mode": "0600",
+      "secret": true,
+      "consumers": [
+        "wg-quick@wg-clients.service"
+      ]
+    }
+  ],
+  "network_objects": {
+    "nft_tables": [
+      "inet vps_guard",
+      "inet vps_tproxy",
+      "ip vps_nat"
+    ],
+    "route_tables": [
+      10000
+    ],
+    "rule_priorities": [
+      1000
+    ],
+    "interfaces": [
+      "wg-clients"
+    ]
+  },
+  "health_checks": [
+    "ssh_admin",
+    "service_state",
+    "subscription",
+    "proxy_path",
+    "native_dns"
+  ]
+}

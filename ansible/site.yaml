@@ -1,0 +1,42 @@
+---
+- name: Prepare and stage a VPS Network Ops node
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - role: base
+      tags: prepare
+    - role: packages
+      tags: prepare
+    - role: access
+      tags: prepare
+    - role: services
+      tags: prepare
+    - role: backup
+      tags: [never, backup]
+  tasks:
+    - name: Validate release staging location
+      ansible.builtin.assert:
+        that:
+          - vps_txid | string is match('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
+          - vps_stage_source is match('^/')
+      tags: stage
+
+    - name: Create private transaction staging directory
+      ansible.builtin.file:
+        path: "/var/lib/vps-ops/staging/{{ vps_txid }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      tags: stage
+
+    - name: Transfer and extract the sealed private release archive
+      ansible.builtin.unarchive:
+        src: "{{ vps_stage_source }}"
+        dest: "/var/lib/vps-ops/staging/{{ vps_txid }}/"
+        owner: root
+        group: root
+      no_log: true
+      diff: false
+      tags: stage

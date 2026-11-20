@@ -62,8 +62,6 @@ func TestProfiles(t *testing.T) {
 				for _, i := range []int{1, 4, 5, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 34, 35, 38, 39, 42, 43} {
 					p[i] = byte(rng.Intn(256))
 				}
-				p[32] |= byte(rng.Intn(16))
-				p[33] |= byte(rng.Intn(4)) << 6
 				if profile.Name == "ios" {
 					for i := 48; i < 56; i++ {
 						p[i] = byte(rng.Intn(256))
@@ -223,14 +221,24 @@ func FuzzRewrite(f *testing.F) {
 	})
 }
 
-func TestWindowsDeclinesTimestampOffer(t *testing.T) {
+func TestWindowsTimestampPassThrough(t *testing.T) {
 	input := fixture(t, IOS())
 	out, changed, _, err := rewrite(input, Windows())
-	if err != nil || !changed {
-		t.Fatalf("changed=%v error=%v", changed, err)
+	if err != nil || changed || !bytes.Equal(input, out) {
+		t.Fatalf("timestamp negotiation changed: changed=%v error=%v", changed, err)
 	}
-	if len(out) != 52 || !bytes.Equal(out[40:], []byte{2, 4, 5, 140, 1, 3, 3, 7, 1, 1, 4, 2}) {
-		t.Fatalf("unexpected Windows offer: %x", out[40:])
+}
+
+func TestExtendedSynPassThrough(t *testing.T) {
+	for _, flag := range []struct {
+		byteIndex int
+		bitMask   byte
+	}{{32, 0x01}, {33, 0x40}, {33, 0x80}} {
+		input := fixture(t, IOS())
+		input[flag.byteIndex] |= flag.bitMask
+		out, changed, _, err := rewrite(input, IOS())
+		if err != nil || changed || !bytes.Equal(input, out) {
+			t.Fatalf("extended SYN flags changed: changed=%v error=%v", changed, err)
+		}
 	}
-	assertChecksums(t, out)
 }

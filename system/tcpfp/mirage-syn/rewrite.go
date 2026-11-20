@@ -64,8 +64,8 @@ func rewrite(pkt []byte, p Profile) ([]byte, bool, string, error) {
 		return bad("IP length")
 	}
 	tcp := pkt[20:]
-	// Keep ECN negotiation bits, but do not transform SYN+FIN/RST/PSH/ACK/URG.
-	if tcp[13]&0x02 == 0 || tcp[13]&0x3d != 0 {
+	// Preserve extended flag negotiation by leaving any non-plain SYN intact.
+	if tcp[13] != 0x02 || tcp[12]&0x0f != 0 {
 		return pass("non_initial_syn")
 	}
 	hlen := int(tcp[12]>>4) * 4
@@ -122,17 +122,11 @@ func rewrite(pkt []byte, p Profile) ([]byte, bool, string, error) {
 	if seen&p.Required != p.Required {
 		return pass("missing_required_option")
 	}
-	allowed := p.Required
-	if p.Name == "windows" {
-		allowed |= optionTS
-	}
-	if seen & ^allowed != 0 {
+	if seen != p.Required {
 		return pass("unsupported_option_set")
 	}
 
-	// Output option bytes are assembled from the original options; no value is
-	// manufactured or altered. Windows declines timestamps before negotiation;
-	// iOS retains the original timestamp offer and adds padding.
+	// Copy the real socket's offers and adjust the layout and padding only.
 	var layout []byte
 	layout = append(layout, options[2]...)
 	layout = append(layout, 1)

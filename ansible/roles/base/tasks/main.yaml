@@ -1,0 +1,47 @@
+---
+- name: Collect distribution and machine facts
+  ansible.builtin.setup:
+    gather_subset: ["!all", distribution, hardware, python]
+
+- name: Require a supported system and architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.architecture in ['x86_64', 'aarch64']
+      - >-
+        (ansible_facts.distribution == 'Ubuntu' and
+        ansible_facts.distribution_version in ['24.04', '26.04']) or
+        (ansible_facts.distribution == 'Debian' and
+        ansible_facts.distribution_major_version == '13')
+      - ansible_facts.python.version.major == 3 and ansible_facts.python.version.minor >= 12
+
+- name: Check whether cloud-init is installed
+  ansible.builtin.stat:
+    path: /usr/bin/cloud-init
+  register: vps_cloud_init
+
+- name: Wait for cloud provisioning to finish
+  ansible.builtin.command:
+    argv: [/usr/bin/timeout, "300", /usr/bin/cloud-init, status, --wait]
+  when: vps_cloud_init.stat.exists
+  register: vps_cloud_status
+  failed_when: vps_cloud_status.rc not in [0, 2]
+  changed_when: false
+
+- name: Create node storage
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /usr/local/libexec/vps-ops, mode: "0755" }
+    - { path: /var/lib/vps-ops, mode: "0755" }
+    - { path: /var/lib/vps-ops/staging, mode: "0700" }
+    - { path: /var/lib/vps-ops/releases, mode: "0700" }
+    - { path: /var/lib/vps-ops/security, mode: "0700" }
+    - { path: /var/lib/vps-ops/transaction, mode: "0700" }
+    - { path: /var/lib/vps-ops/tailscale, mode: "0700" }
+    - { path: /var/cache/vps-ops, mode: "0700" }
+    - { path: /opt/vps-ops, mode: "0755" }
+    - { path: /etc/vps-ops, mode: "0755" }

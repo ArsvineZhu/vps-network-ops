@@ -1,0 +1,92 @@
+# Documentation/test data; never deploy these credentials.
+nodes:
+  edge:
+    ssh:
+      host: 203.0.113.10
+      port: 22
+      bootstrap_user: root
+      admin_user: vps-admin
+      identity_file: ~/.ssh/id_ed25519
+      host_key: null
+    roles:
+      - host
+    public:
+      ipv4: 203.0.113.10
+      ipv6: null
+      endpoint_host: edge.example.net
+    management:
+      admin_public_keys:
+        - ssh-ed25519 REPLACE_WITH_ADMIN_PUBLIC_KEY
+      emergency_ipv4_cidrs:
+        - 198.51.100.20/32
+      emergency_ipv6_cidrs: []
+      tailscale_admin_ipv4_cidrs:
+        - 100.101.102.103/32
+      tailscale_admin_ipv6_cidrs: []
+      fail2ban: false
+    ingress:
+      reality:
+        enabled: false
+        port: 443
+        cover_host: cover.example.net
+        target: 127.0.0.1:10443
+      hysteria2:
+        enabled: false
+        port: 443
+        server_name: cover.example.net
+      anytls:
+        enabled: false
+        port: 9443
+        server_name: cover.example.net
+      subscription:
+        enabled: false
+        host: sub.example.net
+        port: 8443
+      wireguard:
+        enabled: false
+        port: 51820
+        ipv4_pool: 10.88.0.0/24
+        ipv6_pool: null
+        mtu: auto
+      tailscale:
+        enabled: false
+        advertise_exit_node: false
+        tag: tag:vps-edge
+    dns:
+      resolvers:
+        default:
+          url: https://cloudflare-dns.com/dns-query
+          bootstrap_ipv4:
+            - 1.1.1.1
+            - 1.0.0.1
+          bootstrap_ipv6: []
+    egresses:
+      local:
+        kind: direct
+        ipv4: true
+        ipv6: false
+    policies:
+      daily:
+        egress: local
+        resolver: default
+        allowed_tcp_profiles:
+          - native
+        udp: true
+        ipv6: false
+        require_encrypted_upstream: false
+        client_rule_group: personal
+    client_rule_groups:
+      personal:
+        domestic_direct: true
+        adblock: true
+        reject_services:
+          - openai
+          - anthropic
+        tun_enabled: false
+    tcp_appearance:
+      enabled: false
+      profiles: []
+    backup:
+      enabled: false
+      repository: null
+      secret_ref: null

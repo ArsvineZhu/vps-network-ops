@@ -33,7 +33,7 @@ func execute(args []string) error {
 	}
 	command := args[0]
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
-	path := f.String("c", "/etc/tcpfp/syn-windows.json", "YAML configuration")
+	path := f.String("c", "/etc/vps-ops/tcp/win.json", "YAML configuration")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
