@@ -12,9 +12,71 @@ import yaml
 
 from vps_ops.compile import compile_node
 from vps_ops.models import Fleet, SecretsCatalog
-from vps_ops.render import render_bundle
+from vps_ops.render import render_bundle, render_subscription_set
 
 FIXTURES = Path(__file__).parent / "fixtures/platform"
+
+
+def test_dual_stack_subscription_keeps_ipv4_appearance_and_routes_native_ipv6(snapshot, facts):
+    fleet = yaml.safe_load((FIXTURES / "three-profiles.yaml").read_bytes())
+    node = fleet["nodes"]["edge"]
+    node["public"]["ipv6"] = "2001:db8:1::10"
+    for policy in node["policies"].values():
+        policy["ipv6"] = True
+        node["egresses"][policy["egress"]]["ipv6"] = True
+        node["client_rule_groups"][policy["client_rule_group"]].update(
+            tun_enabled=True, domestic_direct=False, preferred_protocol="hysteria2"
+        )
+    workspace = snapshot.model_copy(
+        update={
+            "fleet": Fleet.model_validate(fleet),
+            "secrets": SecretsCatalog.model_validate(
+                yaml.safe_load((FIXTURES / "secrets-three-profiles.yaml").read_bytes())
+            ),
+        },
+    )
+    compiled = compile_node(
+        workspace,
+        "edge",
+        facts.model_copy(
+            update={
+                "public_ipv6": "2001:db8:1::10/64",
+                "default_gateway_v6": "2001:db8:1::1",
+                "wan_route_mtu_v6": 1500,
+            }
+        ),
+    )
+    device = compiled.devices[0]
+    profile = yaml.safe_load(
+        next(
+            item.content
+            for item in render_subscription_set(compiled, device.id)
+            if (item.format, item.client_hint, item.profile) == ("mihomo", "Windows", "auto")
+        )
+    )
+    assert profile["ipv6"] and profile["dns"]["ipv6"] and profile["tun"]["strict-route"]
+    assert profile["dns"]["fake-ip-range6"] == "fdfe:dcba:9876::1/64"
+    assert {proxy["server"] for proxy in profile["proxies"]} == {node["public"]["ipv4"]}
+    assert profile["proxy-groups"][0]["default-selected"] == "Windows · HY2"
+    assert profile["dns"]["nameserver"][0].endswith("#Nodes")
+    github = profile["rules"].index("RULE-SET,github,GitHub")
+    assert profile["rules"][github + 1] == "RULE-SET,github,REJECT"
+    assert profile["rules"][-2:] == ["MATCH,Nodes", "MATCH,REJECT"]
+    routes = json.loads(
+        next(
+            f.content
+            for f in render_bundle(compiled).files
+            if f.relative_path == "singbox/public.json"
+        )
+    )["route"]["rules"]
+    windows = next(v.auth_name for v in device.variants if v.profile == "Windows")
+    matching = [
+        r for r in routes if windows in r.get("auth_user", ()) and r.get("network") == "tcp"
+    ]
+    assert matching[0]["outbound"] == "helper_Windows"
+    assert matching[0]["ip_cidr"] == ["0.0.0.0/0"]
+    assert matching[1]["ip_cidr"] == ["::/0"]
+    assert matching[1]["outbound"].startswith("out_")
 
 
 def test_static_caddy_route_preserves_format_and_profile_authorization(snapshot, facts, tmp_path):

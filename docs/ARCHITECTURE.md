@@ -14,7 +14,7 @@ flowchart LR
     F --> H
 ```
 
-sing-box 公共实例处理 VLESS、Hysteria2 和 AnyTLS。原生 WireGuard 和 Tailscale 由内核及官方守护进程处理。原生客户端的 DNS 按登记源进入私有 transit；业务流量按策略使用直出、受控 WireGuard 上游或商业代理。TCP 外观只作用于选定的 IPv4 直出连接，由各自网络空间的 SYN 处理器和 SOCKS helper 完成。
+sing-box 公共实例处理 VLESS、Hysteria2 和 AnyTLS。原生 WireGuard 和 Tailscale 由内核及官方守护进程处理。原生客户端的 DNS 按登记源进入私有 transit，业务流量按策略使用直出、受控 WireGuard 上游或商业代理。TCP 外观只作用于选定的 IPv4 直出连接，由各自网络空间的 SYN 处理器和 SOCKS helper 完成。双栈策略的 IPv6 TCP 使用同一节点的原生直出。
 
 商业 SOCKS5 或 HTTP CONNECT 出口会在供应商侧建立到目标站点的 TCP 连接。站点看到的 SYN、MSS 和内核 RTT 取自该连接。Alice 的 WAN MTU、Alice 的 WireGuard MTU 和目标站点根据 SYN 的 MSS 推算的 MTU 分属不同链路。公开商业代理路径使用 TCP，DNS 通过该出口的 DoH 转发。
 

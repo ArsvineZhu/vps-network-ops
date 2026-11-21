@@ -289,11 +289,10 @@ def validate_workspace(snapshot: WorkspaceSnapshot) -> tuple[ValidationIssue, ..
             nonnative = set(policy.allowed_tcp_profiles) - {"native"}
             if nonnative and (
                 not isinstance(egress, DirectEgress)
-                or policy.ipv6
                 or not node.tcp_appearance.enabled
                 or not nonnative <= set(node.tcp_appearance.profiles)
             ):
-                issue(location, "TCP appearance requires an authorized IPv4-only direct policy")
+                issue(location, "TCP appearance requires an authorized direct policy")
             if "native" not in policy.allowed_tcp_profiles or len(
                 set(policy.allowed_tcp_profiles)
             ) != len(policy.allowed_tcp_profiles):

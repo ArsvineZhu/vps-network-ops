@@ -9,9 +9,15 @@ from ..topology import subscription_alternates
 from .subscription_policy import personal_policy, rule_snapshot
 
 
+def _preferred_proxy(choices, protocol):
+    return next(
+        (choice["name"] for choice in choices if choice["type"] == protocol), choices[0]["name"]
+    )
+
+
 def _proxies(node, variant, client_hint, prefix):
     ingress = node.node.ingress
-    server = node.node.public.endpoint_host
+    server = node.node.public.ipv4
     fingerprint = "ios" if client_hint == "Apple" else "chrome"
     udp = any(path.udp_allowed for path in node.paths if path.variant_id == variant.id)
     proxies = []
@@ -100,12 +106,25 @@ def _routing(node, group, exits, udp):
         }:
             rule = rule.removesuffix("DIRECT") + "Nodes"
         if rule.startswith("AND,((IP-CIDR,${server_ipv4}"):
+            if node.node.public.ipv6:
+                rules.append(
+                    rule.replace(
+                        "IP-CIDR,${server_ipv4}/32", f"IP-CIDR6,{node.node.public.ipv6}/128"
+                    )
+                    .replace("${ssh_port}", str(node.node.ssh.port))
+                    .replace("${subscription_port}", str(ingress.port))
+                )
             rule = (
                 rule.replace("${server_ipv4}", node.node.public.ipv4)
                 .replace("${ssh_port}", str(node.node.ssh.port))
                 .replace("${subscription_port}", str(ingress.port))
             )
         rules.append(rule)
+        if udp and rule.startswith("RULE-SET,"):
+            kind, source, destination, *options = rule.split(",")
+            if destination not in {"DIRECT", "REJECT"}:
+                # Mihomo skips matching policies whose selected node cannot carry UDP.
+                rules.append(",".join((kind, source, "REJECT", *options)))
     return groups, providers, rules
 
 
@@ -135,6 +154,7 @@ def render(node, device, profile, client_hint="neutral") -> bytes:
     policies = node.node.policies
     egresses = node.node.egresses
     policy = policies[device.policy_id]
+    group = node.node.client_rule_groups[policy.client_rule_group]
     candidates = (device, *alternates)
     identifiers = [policies[candidate.policy_id].egress for candidate in candidates]
     labels = []
@@ -148,6 +168,7 @@ def render(node, device, profile, client_hint="neutral") -> bytes:
         labels.append(label)
     proxies = []
     exit_groups = []
+    preferred_proxy = None
     for candidate, identifier, label in zip(candidates, identifiers, labels, strict=True):
         egress = egresses[identifier]
         if labels.count(label) > 1:
@@ -155,6 +176,9 @@ def render(node, device, profile, client_hint="neutral") -> bytes:
         choices = _authorized_proxies(
             node, candidate, egress, label, profile, client_hint, bool(alternates)
         )
+        preferred = _preferred_proxy(choices, group.preferred_protocol)
+        if preferred_proxy is None:
+            preferred_proxy = preferred
         proxies.extend(choices)
         if alternates:
             exit_groups.append(
@@ -162,42 +186,44 @@ def render(node, device, profile, client_hint="neutral") -> bytes:
                     "name": label if isinstance(egress, DirectEgress) else f"Chain · {label}",
                     "type": "select",
                     "proxies": [choice["name"] for choice in choices],
+                    "default-selected": preferred,
                     "disable-udp": not any(choice.get("udp") for choice in choices),
                 }
             )
     udp = any(proxy.get("udp") for proxy in proxies)
     server = node.node.public.endpoint_host
-    group = node.node.client_rule_groups[policy.client_rule_group]
     resolver = node.node.dns.resolvers[policy.resolver]
     groups, providers, rules = _routing(node, group, [entry["name"] for entry in exit_groups], udp)
-    dns_selector = exit_groups[0]["name"] if exit_groups else "Nodes"
-    host_ip = [node.node.public.ipv4]
-    if node.node.public.ipv6 and policy.ipv6:
-        host_ip.append(node.node.public.ipv6)
+    if group.tun_enabled and not policy.ipv6:
+        rules.insert(0, "IP-CIDR6,::/0,REJECT,no-resolve")
     config = {
         "mixed-port": 7897,
         "allow-lan": False,
         "bind-address": "127.0.0.1",
         "mode": "rule",
         "log-level": "warning",
-        "ipv6": policy.ipv6,
+        "ipv6": policy.ipv6 or group.tun_enabled,
         "tun": {"enable": group.tun_enabled},
         "dns": {
             "enable": True,
             "ipv6": policy.ipv6,
             "enhanced-mode": "fake-ip",
+            **({"fake-ip-range6": "fdfe:dcba:9876::1/64"} if policy.ipv6 else {}),
             "use-hosts": True,
             "use-system-hosts": False,
-            "nameserver": [f"tcp://{resolver.bootstrap_ipv4[0]}#{dns_selector}"],
+            "nameserver": [f"tcp://{resolver.bootstrap_ipv4[0]}#Nodes"],
         },
-        "hosts": {server: host_ip, node.node.ingress.subscription.host: host_ip},
+        "hosts": {
+            server: node.node.public.ipv4,
+            node.node.ingress.subscription.host: node.node.public.ipv4,
+        },
         "proxies": proxies,
         "proxy-groups": [
             {
                 "name": "Nodes",
                 "type": "select",
                 "proxies": [proxy["name"] for proxy in proxies],
-                "default-selected": proxies[0]["name"],
+                "default-selected": preferred_proxy,
                 "disable-udp": not udp,
             },
             *exit_groups,

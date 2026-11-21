@@ -121,6 +121,10 @@ def test_independent_group_exits_and_revoked_alternate_credentials(snapshot, fac
                     update={"egress": "relay", "ipv6": False, "udp": False},
                 )
             },
+            "client_rule_groups": {
+                key: group.model_copy(update={"tun_enabled": True})
+                for key, group in node.client_rule_groups.items()
+            },
         }
     )
     snapshot = snapshot.model_copy(
@@ -158,6 +162,17 @@ def test_independent_group_exits_and_revoked_alternate_credentials(snapshot, fac
         assert {"VPS", "Chain · Example ISP"} <= set(groups[group]["proxies"])
     assert "RULE-SET,github,GitHub" in config["rules"]
     assert "RULE-SET,youtube,YouTube" in config["rules"]
+    relay_config = yaml.safe_load(
+        next(
+            item.content
+            for item in render_subscription_set(compiled, alternate.id)
+            if (item.format, item.profile, item.client_hint) == ("mihomo", "auto", "neutral")
+        )
+    )
+    assert relay_config["ipv6"] and relay_config["tun"]["strict-route"]
+    assert not relay_config["dns"]["ipv6"]
+    assert relay_config["rules"][0] == "IP-CIDR6,::/0,REJECT,no-resolve"
+    assert relay_config["rules"][-1] == "MATCH,REJECT"
     bundle = render_bundle(compiled)
     revoked = revoke_device(snapshot, alternate.id)
     _, index, files = sanitize_payload(

@@ -171,6 +171,7 @@ class ClientRuleGroup(Model):
     adblock: bool = True
     reject_services: tuple[str, ...] = ("openai", "anthropic")
     tun_enabled: bool = False
+    preferred_protocol: Literal["vless", "hysteria2", "anytls"] = "vless"
 
 
 class TcpAppearanceSpec(Model):

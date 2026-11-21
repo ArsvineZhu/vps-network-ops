@@ -33,6 +33,12 @@ uv run vps-ops subscription export Laptop --format mihomo --profile auto --outpu
 
 在 Mihomo 中导入导出的私有订阅 URL。iPhone 的 Shadowrocket 使用 `--format shadowrocket` 导出的链接。订阅格式可以独立选择 `auto`、`native`、`Windows` 或 `Apple`；策略须授权所选外观。TUN 由 `client_rule_groups` 的 `tun_enabled` 控制。
 
+双栈直出需要在节点 `public.ipv6` 填写公网 IPv6，同时开启直出 `egresses.<id>.ipv6` 和设备 `policies.<id>.ipv6`。Windows、Apple 外观用于 IPv4 TCP。IPv6 TCP 通过同一个 VPS 的原生出口发送。没有验证 IPv6 的商业出口继续拒绝 IPv6 目标。
+
+Mihomo 的策略组可设 `domestic_direct: false`，使国内公网默认也走节点。选择 `preferred_protocol: hysteria2` 可把 HY2 设为初始节点，已有客户端保存的选择由客户端管理。Mihomo 使用节点公网 IPv4 连接代理和拉取规则，业务目标可以通过已授权的 IPv6 出口访问。
+
+启用 TUN 后会接管普通 DNS 和 WebRTC 的 UDP 流量。IPv4-only 策略在 TUN 内拒绝 IPv6，DNS 不返回 AAAA。所选出口只支持 TCP 时，匹配该业务组的 UDP 请求会被拒绝。订阅保留各组手动直连选项、局域网访问和节点管理入口。要求代理进程退出后也能阻断联网时，由客户端系统防火墙提供这层保护。Shadowrocket 的节点列表由应用自己的 VPN 和 DNS 设置控制。
+
 使用原生 WireGuard 时，先登记公钥或生成独立密钥，再导出客户端配置。
 
 ```sh

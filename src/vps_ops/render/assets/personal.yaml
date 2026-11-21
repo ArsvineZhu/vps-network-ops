@@ -171,6 +171,7 @@ rules:
   - RULE-SET,cn,China
   - RULE-SET,geoip-cn,China,no-resolve
   - MATCH,Nodes
+  - MATCH,REJECT
 inline:
   openai-custom:
     type: inline

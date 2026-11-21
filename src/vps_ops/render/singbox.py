@@ -105,7 +105,17 @@ def _policy_rules(match, egress_id, dns_tag, policy, denied, *, native, commerci
                 dict(match, network="udp", action="route", outbound=outbound, udp_connect=True)
             )
     elif profile != "native":
-        routes.append(dict(match, network="tcp", action="route", outbound="helper_" + profile))
+        helper_route: dict[str, object] = dict(
+            match, network="tcp", action="route", outbound="helper_" + profile
+        )
+        if policy.ipv6:
+            # Domain resolution leaves Destination as a name. Match its resolved addresses.
+            helper_route["ip_cidr"] = ["0.0.0.0/0"]
+        routes.append(helper_route)
+        if policy.ipv6:
+            routes.append(
+                dict(match, ip_cidr=["::/0"], network="tcp", action="route", outbound=outbound)
+            )
         if udp:
             routes.append(dict(match, network="udp", action="route", outbound=outbound))
     else:

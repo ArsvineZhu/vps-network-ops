@@ -135,7 +135,7 @@ Pydantic统一extra=forbid，解析后对象不可变。引用使用稳定ID，�
 | `WGEgress` | kind=wireguard、route_slot1..32、peer_node_id、peer_device_id、secret_ref、mtu；endpoint、公钥和本端地址从远端node/relay peer唯一派生 |
 | `CommercialEgress` | kind=commercial、protocol:socks5/http-connect/https-connect、endpoint、authentication、identity、udp、ipv6_targets、tls_server_name仅https-connect使用 |
 | `PolicySpec` | egress、resolver、allowed_tcp_profiles、udp、ipv6、require_encrypted_upstream、client_rule_group；failure固定block |
-| `TcpAppearanceSpec` | enabled、profiles；disabled只允许native；本轮Windows/Apple只用于IPv4-only direct policy，授权非native与ipv6=true组合拒绝 |
+| `TcpAppearanceSpec` | enabled、profiles；disabled 只允许 native。Windows、Apple 只用于直出策略的 IPv4 TCP。双栈策略的 IPv6 TCP 使用该节点的原生直出。 |
 | `ExposureSpec` | service、listen地址、protocol、port、sourceCIDRs、owner；同IP/协议/端口唯一所有者 |
 | `CapabilityResult` | endpoint_digest、tested_at、probe_version、tcp/udp/ipv6/tls状态、observed_exit、reason |
 | `ResolvedPath` | Device/variant→入口→egress、tcp_origin、packet_forwarding、DNS tag、UDP/IPv6、encrypted_hops；由编译器生成 |
