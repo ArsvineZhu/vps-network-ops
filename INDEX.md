@@ -10,6 +10,7 @@
 | `src/vps_ops/node/`                                    | Python 3.12 标准库节点辅助程序                 |
 | `ansible/`                                             | 安装系统包、受管账户和版本制品，上传生成的发布 |
 | `system/tcpfp/mirage-syn/`                             | 可选的 IPv4 SYN 外观处理器                     |
+| `system/tcp-congestion/`                               | 控制公开 TCP 入口监听的拥塞算法                |
 | `artifacts.lock.yaml`                                  | 固定版本、架构制品和官方校验依据               |
 | `examples/`                                            | 主机、独立出口和两类中转配置                   |
 | `tests/`                                               | 合同、发布和明确指定的测试虚拟机               |

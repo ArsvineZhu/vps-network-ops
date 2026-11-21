@@ -2,18 +2,19 @@ UV ?= uv
 GO ?= go
 NPM ?= npm
 GO_DIR := system/tcpfp/mirage-syn
+PY_FILES := src tests setup.py system/tcp-congestion
 
 .PHONY: fmt lint typecheck build test check
 
 fmt:
-	$(UV) run ruff check --select I --fix src tests setup.py
-	$(UV) run ruff format src tests setup.py
+	$(UV) run ruff check --select I --fix $(PY_FILES)
+	$(UV) run ruff format $(PY_FILES)
 	cd $(GO_DIR) && $(GO) tool goimports -w .
 	$(NPM) exec prettier -- --write .
 
 lint:
-	$(UV) run ruff check src tests setup.py
-	$(UV) run ruff format --check src tests setup.py
+	$(UV) run ruff check $(PY_FILES)
+	$(UV) run ruff format --check $(PY_FILES)
 	cd $(GO_DIR) && test -z "$$($(GO) tool goimports -l .)"
 	cd $(GO_DIR) && $(GO) vet ./...
 	cd $(GO_DIR) && $(GO) tool staticcheck ./...

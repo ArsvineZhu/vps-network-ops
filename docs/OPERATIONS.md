@@ -23,6 +23,17 @@ uv run vps-ops diagnose edge --duration 10m --output "$HOME/vps-diagnosis"
 
 第三方核心按制品锁更新。系统安全更新由发行版定时任务处理。重启会等待当前部署事务结束。诊断临时记录连接信息，输出目录应只允许自己的账户访问。
 
+## 公开 TCP 入口的 BBR
+
+在需要 BBR 的主机上，将 `system/tcp-congestion/public-tcp.py` 安装为 root 所有的 `/usr/local/libexec/vps-ops/public-tcp.py`，并将 `30-tcp-congestion.conf` 放入 `/etc/systemd/system/vps-public.service.d/`。运行 `systemctl daemon-reload`，再运行以下命令应用到在线监听。
+
+```sh
+sudo python3 /usr/local/libexec/vps-ops/public-tcp.py bbr
+sudo python3 /usr/local/libexec/vps-ops/public-tcp.py read
+```
+
+新建的 VLESS 和 AnyTLS 连接继承监听 socket 的算法。HY2 和系统默认 TCP 算法保持原设置。systemd 在 VPN 公共入口启动时重用同一处理。撤下 drop-in 并重新加载 systemd 后，可运行同一工具的 `cubic` 操作将在线监听切回 CUBIC。
+
 ## 商业出口额度
 
 在商业出口配置 `quota_bytes` 后，节点每五分钟保存该代理端点的字节计数。以该出口为默认策略的 Mihomo 订阅在 Clash Verge 刷新后显示已用和总额度，实际上传与下载可在 CLI 查看。
