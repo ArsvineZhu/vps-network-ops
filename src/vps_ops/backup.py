@@ -298,10 +298,19 @@ def move(snapshot, args, old_connection):
                     for host in sorted(domains)
                 },
             }
-        import socket
-
+        # Verify from the destination so a controller running behind a fake-IP resolver
+        # does not mistake a local DNS mapping for the node's published address.
+        resolve = (
+            "import socket, sys\n"
+            "try:\n"
+            "    for address in sorted({item[4][0] for item in socket.getaddrinfo(sys.argv[1], None)}):\n"
+            "        print(address)\n"
+            "except socket.gaierror:\n"
+            "    pass\n"
+        )
         for host in domains:
-            addresses = {value[4][0] for value in socket.getaddrinfo(host, None)}
+            result = connection.run(["/usr/bin/python3", "-c", resolve, host], timeout=20)
+            addresses = set(result.stdout.decode().splitlines())
             expected = {new_node.public.ipv4} | (
                 {new_node.public.ipv6} if new_node.public.ipv6 else set()
             )
