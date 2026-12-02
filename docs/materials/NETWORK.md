@@ -1,13 +1,11 @@
-# 网络资料
+# VPS-OPS 网络观测
 
-原生 WireGuard 和 Tailscale 转发客户端创建的 IP 包，远端 TCP 往返时间涵盖客户端到出口的链路。VLESS、Hysteria2 和 AnyTLS 在代理侧重建目标连接，远端 TCP 往返时间主要由代理出口到目标的链路决定。浏览器请求耗时还包含传输、调度和应用处理。
+HY2 的传输建立在 QUIC 上。公网入口可达性先用真实 HY2 握手和 UDP 转发确认。RAW 与 XHTTP 需要分别验证 TCP 建连、REALITY 或 TLS 握手，以及认证后的应用流量。XHTTP 的 Caddy 到 Mihomo 链路使用回环 h2c。
 
-可选 TCP 外观只重排 IPv4 纯 SYN 中已存在的选项。窗口、缩放、时间戳协商和有效 MSS 由真实连接决定。原生三层路径保留客户端 TCP 行为。
+代理路径上，Xray 为目标站建立新的连接。目标端看到的是 VPS 的 TCP SYN、MSS 和目标方向的 RTT。浏览器的 HTTPS 内容由应用维持，页面耗时还包括设备与 VPS 之间的传输。抓包需要标明观测点和方向，发送端的校验和或分段有时由网卡完成。
 
-抓包时，接收端的 SYN 可用于检查实际出站选项。宿主机发送方向的校验和或分段可能在网卡上完成，排查时应考虑卸载。WireGuard MTU 按外层地址族和路径 MTU 计算，MSS 只收紧已有值。隧道超时应同时查看 UDP、握手、丢包和路径 MTU。
+DNS 查询、普通 UDP、HTTP/3 与 WebRTC 可以用独立接收端分别验证。IPv4-only 配置在代理路径拒绝 IPv6 目标。记录 TUN 活跃时的出口来源以及 TUN 退出后的系统路由，区分应用配置和设备系统行为。
 
-- [sing-box 配置](https://sing-box.sagernet.org/configuration/)
-- [内核 TProxy](https://www.kernel.org/doc/html/latest/networking/tproxy.html)
+- [隔离验收命令](../DEVELOPMENT.md)
 - [Linux 校验和卸载](https://docs.kernel.org/networking/checksum-offloads.html)
-- [Tailscale DNS 与出口节点](https://tailscale.com/docs/how-to/set-up-dns)
 - [Let’s Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)

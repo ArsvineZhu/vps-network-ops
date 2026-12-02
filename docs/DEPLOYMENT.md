@@ -1,56 +1,71 @@
-# 部署节点
+# 构建与应用发布
 
-在 Linux 或 WSL 中准备 uv、OpenSSH、curl，使用自己的 SSH 密钥。目标机需要 Ubuntu 24.04、Ubuntu 26.04 或 Debian 13，以及供应商控制台访问权限。先确认初始 SSH 用户、端口、主机公钥和控制端的公网地址。
-
-```sh
-uv sync --locked --python 3.14
-uv run vps-ops init
-W=~/.local/share/vps-network-ops
-```
-
-默认工作区是 `~/.local/share/vps-network-ops`。使用 `--workspace` 指定其他目录。交互式命令会询问 Vault 密码，自动执行时用 `--vault-password-file` 指向仅自己可读的密码文件。
-
-把 [host-only.yaml](../examples/host-only.yaml) 或 [direct-egress.yaml](../examples/direct-egress.yaml) 复制为工作区的 `fleet.yaml`。中转示例见 [wg-relay.yaml](../examples/wg-relay.yaml) 和 [commercial-relay.yaml](../examples/commercial-relay.yaml)。将文档地址、私钥文件、管理员公钥和管理 CIDR 换成自己的值。`management.emergency_ipv4_cidrs` 或对应 IPv6 列表应允许当前控制端通过 SSH 管理节点。
-
-在供应商防火墙和宿主机防火墙登记当前 SSH 与公开协议端口。宿主机入口策略可参考 [host-firewall.nft](../examples/host-firewall.nft)，通过现有防火墙独立加载，保留其他业务入口。原生 WireGuard、Tailscale 出口和 TCP 外观需要宿主机在自己的 sysctl 配置启用 `net.ipv4.ip_forward=1`。承载 IPv6 转发时同时启用 `net.ipv6.conf.all.forwarding=1`，依赖 IPv6 路由通告的 WAN 接口设 `accept_ra=2`。
-
-启用公开入口或订阅时，准备自有 cover 域名和订阅域名。域名应直接解析到节点，订阅在 TCP 8443 提供服务。用 `uv run ansible-vault edit "$W/secrets.vault.yaml"` 写入节点的 `cloudflare_dns`。格式见 [secrets.example.yaml](../examples/secrets.example.yaml)，其中的值仅供示例。Cloudflare token 需允许修改指定区域的 DNS TXT 记录。节点协议密钥由控制端生成并保存在 Vault。
+在 Linux 或 WSL 的仓库目录运行控制端命令。运行时下载使用 `curl`。用 `uv sync --locked` 安装控制端依赖。将 [IPv4-only 示例](../examples/ipv4-only.yaml) 复制到仓库外的私有目录，填入节点地址、TLS 证书名、经验证的公网端口和 REALITY 目标。准备证书链 `certificate.pem`、对应私钥 `tls.key`，以及与清单公钥配对的 URL-safe Base64 REALITY 私钥 `reality.key`。一级目录可用 `umask 077` 创建，Vault 密码文件须为 0600。
 
 ```sh
-uv run vps-ops principal add --name Owner
-uv run vps-ops node apply edge --bootstrap
-uv run vps-ops status edge
+W="$HOME/.local/share/vps-network-ops"
+P="$HOME/.config/vps-ops/vault-password"
+OUT="$HOME/.local/share/vps-ops/build"
+umask 077
+mkdir -p "$OUT"
+uv run vps-ops --workspace "$W" --vault-password-file "$P" init \
+  --fleet /path/to/private/fleet.yaml --certificate /path/to/private/certificate.pem \
+  --tls-key /path/to/private/tls.key --reality-key /path/to/private/reality.key
+uv run vps-ops --workspace "$W" --vault-password-file "$P" device add laptop --platform windows
+uv run vps-ops --workspace "$W" --vault-password-file "$P" build --output "$OUT/release"
+uv run vps-ops package-node --output "$OUT/vps-ops-node.pyz"
+uv run vps-ops package-runtime --arch amd64 --output "$OUT/runtime"
 ```
 
-首次部署可使用已授权的云镜像账户。部署安装 `vps-admin` 公钥，验证独立登录与 sudo 后，启用本机回滚计时器，再应用 SSH 和防火墙配置。成功后日常更新使用 `uv run vps-ops node apply edge`。若网络配置导致失联，节点在 300 秒到期后回滚；恢复后可查看当前状态再重试。
+节点使用已有的 3X-UI、nftables、iproute2、OpenSSL、systemd 与 Python 3.12。运行时包提供私有 Mihomo 和 Caddy。选择官方 HY2 后端时，打包命令加 `--hysteria`。Mihomo 的 amd64 包采用 x86-64-v1，以支持未暴露 v3 指令集的 VPS。发行制品和官方 SHA-256 见 [artifacts.lock.yaml](../artifacts.lock.yaml)。
 
-## 登记客户端
+通过已有管理通道传输 `vps-ops-node.pyz`、`runtime` 和私有 `release`。运行时安装后，把私有 `panel.json` 安装到 `/etc/vps-ops/panel.json`，权限为 0600。填写当前面板的回环 HTTP 基地址及获准修改 Xray 设置的 API 令牌。使用自定义面板路径时，将基路径写入 `url`。节点应用器会拼接 API 路径。默认发行版配置路径为 `/etc/vps-ops/current`。
+
+```json
+{
+  "url": "http://127.0.0.1:64814",
+  "token": "<3X-UI API token>"
+}
+```
 
 ```sh
-uv run vps-ops device add --node edge --principal Owner --name Laptop --policy daily
-uv run vps-ops subscription export Laptop --format mihomo --profile auto --output "$W/exports/laptop.url"
+sudo install -m 0755 vps-ops-node.pyz /usr/local/bin/vps-ops-node.pyz
+sudo vps-ops-node.pyz install-runtime --runtime ./runtime
+sudo install -m 0600 /path/to/private/panel.json /etc/vps-ops/panel.json
+sudo vps-ops-node.pyz check --bundle ./release
 ```
 
-在 Mihomo 中导入导出的私有订阅 URL。iPhone 的 Shadowrocket 使用 `--format shadowrocket` 导出的链接。订阅格式可以独立选择 `auto`、`native`、`Windows` 或 `Apple`；策略须授权所选外观。TUN 由 `client_rule_groups` 的 `tun_enabled` 控制。
+运行时安装只更新 VPS-OPS 自己的可执行程序路径。控制端构建会检查 TLS 私钥、证书有效期和订阅域名。节点检查校验发行版、地址、端口、核心配置、3X-UI API 和 nftables 语法。该检查只读运行状态。
 
-双栈直出需要在节点 `public.ipv6` 填写公网 IPv6，同时开启直出 `egresses.<id>.ipv6` 和设备 `policies.<id>.ipv6`。Windows、Apple 外观用于 IPv4 TCP。IPv6 TCP 通过同一个 VPS 的原生出口发送。没有验证 IPv6 的商业出口继续拒绝 IPv6 目标。
-
-Mihomo 的策略组可设 `domestic_direct: false`，使国内公网默认也走节点。选择 `preferred_protocol: hysteria2` 可把 HY2 设为初始节点，已有客户端保存的选择由客户端管理。Mihomo 使用节点公网 IPv4 连接代理和拉取规则，业务目标可以通过已授权的 IPv6 出口访问。
-
-启用 TUN 后会接管普通 DNS 和 WebRTC 的 UDP 流量。IPv4-only 策略在 TUN 内拒绝 IPv6，DNS 不返回 AAAA。所选出口只支持 TCP 时，匹配该业务组的 UDP 请求会被拒绝。订阅保留各组手动直连选项、局域网访问和节点管理入口。要求代理进程退出后也能阻断联网时，由客户端系统防火墙提供这层保护。Shadowrocket 的节点列表由应用自己的 VPN 和 DNS 设置控制。
-
-使用原生 WireGuard 时，先登记公钥或生成独立密钥，再导出客户端配置。
+切换前保留已有 SSH，通过实际客户端确认备用入口可用。正式应用会切换业务服务并加载 VPS-OPS 专用 nftables 表。用独立管理连接确认订阅、HY2、RAW、XHTTP 与出站可用，再确认发行版。
 
 ```sh
-uv run vps-ops device wireguard Laptop --generate
-uv run vps-ops wireguard export Laptop --output "$W/exports/laptop.conf"
+sudo vps-ops-node.pyz apply --bundle ./release
+sudo vps-ops-node.pyz status
+sudo vps-ops-node.pyz confirm
 ```
 
-启用 Tailscale 后需完成网页登录、出口批准和设备授权。在设备上选择该出口并开启 `accept-dns`。把出口节点的 Tailnet IP 设为 Tailnet 的全局 DNS，启用 **Use with exit node** 与 **Override DNS servers**，并对登记客户端开放 TCP/UDP 53。登记设备时提供其 Tailnet 节点 ID 和地址。
+通过独立管理连接确认服务与数据路径后执行 `confirm`。默认 300 秒超时回滚。节点启动时，业务服务等待 `vps-ops-network` 校验当前发布和撤销记录，并加载专用 nftables 表。发布遗漏撤销记录或在未确认时重启，业务服务保持停止。若是重启打断发布，经 SSH 执行 `vps-ops-node.pyz rollback`。控制端和节点输出的发布及订阅材料应按凭据保密。隔离 Ubuntu 验收操作见 [开发指南](DEVELOPMENT.md)。
+
+## 独立 UDP 救援
+
+使用 [救援配置样例](../examples/rescue.yaml) 选择独立 UDP 端口、回环 sshd 端口和非 root 管理账户。这个账户的登录属性和 sudo 权限由节点管理员配置。准备专用 CA 的 `ca.pem`，以及签发的 `server.pem`、`server.key`、`client.pem`、`client.key`。服务端证书须包含 `server_name` 的 DNS SAN 和 `serverAuth`，客户端证书须包含 `clientAuth`。CA 私钥离线保存。另准备独立的 ED25519 SSH 主机密钥和管理员 OpenSSH 公钥。
 
 ```sh
-uv run vps-ops node inspect edge --tailscale-login-output "$W/exports/tailscale-login.url"
-uv run vps-ops device tailscale Laptop --tailnet-node-id NODE_ID --ipv4 100.101.102.104
+uv run vps-ops rescue build --fleet fleet.yaml --spec rescue.yaml --pki rescue-pki \
+  --host-key rescue_host_ed25519 --authorized-key admin.pub --output "$OUT/rescue"
 ```
 
-受控 WireGuard 中转先部署远端，让远端 peer 和 NAT 生效，再应用入口。商业代理先运行 `probe egress` 并核对所观察的出口，再分配该策略。未验证的 UDP 与 IPv6 路径保持关闭。
+在节点上放置锁定版本的 `/usr/local/bin/gost`。通过已有管理通道传送 `rescue/server`，在该目录内安装以下文件。
+
+```sh
+sudo install -d -m 0755 /etc/vps-ops-rescue
+sudo install -m 0600 ca.pem server.pem server.key gost.yaml sshd_config \
+  ssh_host_ed25519_key /etc/vps-ops-rescue/
+sudo install -m 0644 authorized_keys /etc/vps-ops-rescue/
+sudo install -m 0644 ./*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now vps-ops-rescue.service
+```
+
+在管理设备的 `rescue/client` 目录运行 `gost -C gost.yaml`，在同目录另开终端运行 `ssh -F ssh_config -i /path/to/admin_key rescue-<fleet-name>`。保留原管理连接直到救援端口建立了一次新的 SSH 登录。`endpoint` 默认为清单中的 VPS IPv4，经过端口转发时可显式指定拨号 IPv4。

@@ -1,52 +1,65 @@
+platform: ubuntu-24.04
 components:
-  sing-box:
-    version: 1.14.4
+  gost:
+    version: 3.3.3
+    checksum_source: https://api.github.com/repos/go-gost/gost/releases/tags/v3.3.3
     artifacts:
       amd64:
-        url: https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz
-        sha256: 699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968
-        checksum_source: https://api.github.com/repos/SagerNet/sing-box/releases/421998786
+        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_amd64.tar.gz
+        sha256: f4c1255dc892a7014c0ad6e5f1c3573108f7bea4403f04f21873406ab58aa666
       arm64:
-        url: https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64.tar.gz
-        sha256: 436441f76ee2f7fe21b5b2d426d3cb261a480455a704865789ad533e4273ec26
-        checksum_source: https://api.github.com/repos/SagerNet/sing-box/releases/421998786
+        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_arm64.tar.gz
+        sha256: 4c704c92df6eeea8a3b08d0de4fd3c44343095a20136b3b6cf334f98d2f174ab
+      windows-amd64:
+        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_windows_amd64.zip
+        sha256: b00441624a66ebed94a2ddcc01ab2832069f053e6ca0abf19d7104b84fad1f78
+  mihomo:
+    version: 1.19.34
+    checksum_source: https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/v1.19.34
+    artifacts:
+      amd64:
+        url: https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1-v1.19.34.gz
+        sha256: 0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c
+      arm64:
+        url: https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz
+        sha256: daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
+  3x-ui:
+    version: 3.11.0
+    checksum_source: https://api.github.com/repos/MHSanaei/3x-ui/releases/tags/v3.11.0
+    artifacts:
+      amd64:
+        url: https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-amd64.tar.gz
+        sha256: 0ddfa4702f595442e2962acd81addc768fdacaa4ff2672c971a0463dae744916
+      arm64:
+        url: https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-arm64.tar.gz
+        sha256: f50b4c30fd919d018f2f4c3d8db53a4ca027503d581328727770afb116a79d90
+  xray:
+    version: 26.10.21
+    checksum_source: https://api.github.com/repos/XTLS/Xray-core/releases/tags/v26.10.21
+    artifacts:
+      amd64:
+        url: https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-64.zip
+        sha256: 0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978
+      arm64:
+        url: https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-arm64-v8a.zip
+        sha256: d1304946c486d98e6b886e9b931eaaaebb23835b30e217638037b7f2721d4e9c
   caddy:
     version: 2.11.9
+    checksum_source: https://api.github.com/repos/caddyserver/caddy/releases/tags/v2.11.9
     artifacts:
       amd64:
         url: https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_amd64.tar.gz
         sha256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
-        checksum_source: https://api.github.com/repos/caddyserver/caddy/releases/434656675
       arm64:
         url: https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_arm64.tar.gz
         sha256: 5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
-        checksum_source: https://api.github.com/repos/caddyserver/caddy/releases/434656675
-  restic:
-    version: 0.20.0
+  hysteria:
+    version: 2.14.0
+    checksum_source: https://api.github.com/repos/HyNetworks/hysteria/releases/tags/app/v2.14.0
     artifacts:
       amd64:
-        url: https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2
-        sha256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
-        checksum_source: https://api.github.com/repos/restic/restic/releases/451291282
+        url: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64
+        sha256: fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2
       arm64:
-        url: https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_arm64.bz2
-        sha256: 1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
-        checksum_source: https://api.github.com/repos/restic/restic/releases/451291282
-  tailscale:
-    version: 1.104.7
-    artifacts:
-      amd64:
-        url: https://pkgs.tailscale.com/stable/tailscale_1.104.7_amd64.tgz
-        sha256: e56693ff74a64f2591b7e819c280635a100aae1ddfb0ef058fcd052b7cd8d16c
-        checksum_source: https://pkgs.tailscale.com/stable/tailscale_1.104.7_amd64.tgz.sha256
-      arm64:
-        url: https://pkgs.tailscale.com/stable/tailscale_1.104.7_arm64.tgz
-        sha256: d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484
-        checksum_source: https://pkgs.tailscale.com/stable/tailscale_1.104.7_arm64.tgz.sha256
-  acme.sh:
-    version: 3.1.6
-    artifacts:
-      all:
-        url: https://github.com/acmesh-official/acme.sh/archive/refs/tags/3.1.6.tar.gz
-        sha256: 0d3f9000ac44a6331314742a88c475f79134e24fc991997883652adc59efc486
-        checksum_source: https://github.com/acmesh-official/acme.sh/tree/3.1.6
+        url: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-arm64
+        sha256: e7c52241299fe85aba11e9d36e85d8d88ddbb5799ac0e33d272219d20e313bab

@@ -13,6 +13,8 @@ __pycache__/
 private/
 credentials/
 secrets/
+vault-password
+panel.json
 *.pem
 *.key
 *.p12
@@ -44,7 +46,5 @@ member-bundles/
 Thumbs.db
 
 dist/
-temp/
 *.egg-info/
-tests/vm/inventory.yaml
 secrets.vault.yaml

@@ -1,33 +1,26 @@
 UV ?= uv
-GO ?= go
-NPM ?= npm
-GO_DIR := system/tcpfp/mirage-syn
-PY_FILES := src tests setup.py system/tcp-congestion
-
-.PHONY: fmt lint typecheck build test check
+.DEFAULT_GOAL := check
+.PHONY: check check-python check-node check-shell fmt
 
 fmt:
-	$(UV) run ruff check --select I --fix $(PY_FILES)
-	$(UV) run ruff format $(PY_FILES)
-	cd $(GO_DIR) && $(GO) tool goimports -w .
-	$(NPM) exec prettier -- --write .
+	$(UV) run --locked ruff check --select I --fix src tests
+	$(UV) run --locked ruff format src tests
 
-lint:
-	$(UV) run ruff check $(PY_FILES)
-	$(UV) run ruff format --check $(PY_FILES)
-	cd $(GO_DIR) && test -z "$$($(GO) tool goimports -l .)"
-	cd $(GO_DIR) && $(GO) vet ./...
-	cd $(GO_DIR) && $(GO) tool staticcheck ./...
-	$(NPM) exec prettier -- --check README.md INDEX.md docs/ARCHITECTURE.md docs/DEPLOYMENT.md docs/OPERATIONS.md docs/DEVELOPMENT.md examples ansible artifacts.lock.yaml
+check: check-python check-node
 
-typecheck:
-	$(UV) run basedpyright
+check-python:
+	$(UV) sync --locked --group lab
+	$(UV) run --no-sync ruff check src tests
+	$(UV) run --no-sync ruff format --check src tests
+	$(UV) run --no-sync basedpyright
+	$(UV) run --no-sync pytest
+	$(UV) build --wheel --out-dir build
 
-build:
-	$(UV) build --wheel
+check-node:
+	mkdir -p build
+	$(UV) run --locked vps-ops package-node --output build/vps-ops-node.pyz
+	$(UV) run --no-project --python 3.12 python -IS build/vps-ops-node.pyz --help
 
-test:
-	$(UV) run pytest
-	cd $(GO_DIR) && $(GO) test ./...
-
-check: lint typecheck build test
+check-shell:
+	shfmt -i 2 -d tests/lab
+	shellcheck tests/lab/*.sh

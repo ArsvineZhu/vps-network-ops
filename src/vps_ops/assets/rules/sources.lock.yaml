@@ -1,0 +1,504 @@
+sources:
+  discord:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/discord.mrs
+    sha256: d7387b23e75ca9a93086ee7f9d398efb936c64bdbb85d97aa7dea99de2381891
+    behavior: domain
+    format: mrs
+  npmjs:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/npmjs.mrs
+    sha256: 79904b29879095f3848e37d5f2b9f9354e879fbd52f1cd217fec3b5f395b59c9
+    behavior: domain
+    format: mrs
+  python:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/python.mrs
+    sha256: 6c0f289b24e1df60f5ab68af6862de99d6e351f75f9e81367e28dc60c6c40324
+    behavior: domain
+    format: mrs
+  rust:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/rust.mrs
+    sha256: 4d7e181685fec43f04f6f8c8de0fe45d903a9d0963176e9b641db7139e3ab467
+    behavior: domain
+    format: mrs
+  slack:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/slack.mrs
+    sha256: b06d0a9102a4bb28048450123f67a2836d88ac74b4a20d019a853af0d20e3764
+    behavior: domain
+    format: mrs
+  zoom:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/zoom.mrs
+    sha256: 285c526231225739260e6be8221e0fbd99ed3e146480415dd46660ee2a5c7913
+    behavior: domain
+    format: mrs
+  ads:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/category-ads-all.mrs
+    sha256: 97445d3f4e09b1b11f6d4edf05e6ec98bc9b3664bcad094a1e69f4a40303a9c6
+    behavior: domain
+    format: mrs
+  anthropic:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/anthropic.mrs
+    sha256: fd237979b2ee3132ce2003fdca9331e2abcdbfed52d1e6bbebfe06432182ffc6
+    behavior: domain
+    format: mrs
+  openai:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/openai.mrs
+    sha256: 842a11bfebd1078258407617ac14380529e1f3873e0e01a87d9dc64300a4ba63
+    behavior: domain
+    format: mrs
+  google-ai:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/6b36d2320dac6668b589e62f96a9c7fdaae622c0/rules/clash/google-ai.yaml
+    sha256: b4cc944f50ee79f2cfbf46d07a3d3094c543e567a96dbbd8968747ae5fa65bc3
+    behavior: classical
+    format: yaml
+  cursor:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/6b36d2320dac6668b589e62f96a9c7fdaae622c0/rules/clash/cursor.yaml
+    sha256: ffb2ed99ec4555ca70e0b282de0d36fc1beb1d6572539b21922ea8d53d90947b
+    behavior: classical
+    format: yaml
+  x-ai:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/6b36d2320dac6668b589e62f96a9c7fdaae622c0/rules/clash/x-ai.yaml
+    sha256: a98da613b7b38d0202f6051ea1385b7b741dd98b5f0899cfe3299267946537b1
+    behavior: classical
+    format: yaml
+  copilot:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/github-copilot.mrs
+    sha256: 57b820bd49f84358160b42a04e9872daaacb44121f71af4109991ebc60ea09ff
+    behavior: domain
+    format: mrs
+  ai-other:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/category-ai-!cn.mrs
+    sha256: e44f5065fbfb5d571b7938639b44705951d78f5fc998d5e446ea56b547589329
+    behavior: domain
+    format: mrs
+  github:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/github.mrs
+    sha256: a15bd2cdd84db2ebcdca1ae3041265f90172445ebd6c07a6eb3118e5929e5fac
+    behavior: domain
+    format: mrs
+  youtube:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/youtube.mrs
+    sha256: e212b2ce9f39b30f4e2ab57da9ed0937673606bc56bb46e5d55ad7dd9af00aef
+    behavior: domain
+    format: mrs
+  google:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/google.mrs
+    sha256: ad92420fecc12694f11af2ed86ddc5d233ec1350b1ae15e8d24959fda23bc200
+    behavior: domain
+    format: mrs
+  telegram:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/telegram.mrs
+    sha256: ffa4d1d3e8649965e529c1c570d8add75a0d6f70aa8503ece8add841ce48c0e7
+    behavior: domain
+    format: mrs
+  telegram-ip:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geoip/telegram.mrs
+    sha256: d121af95b9aeca3d8c29b2112d5e6685b2a6716383df8ae31b5fbb3408c527b3
+    behavior: ipcidr
+    format: mrs
+  netflix:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/netflix.mrs
+    sha256: daecea060b67af1c82fe9624e7a164f59d16be6ee4d61257526e0be0e9a5b57c
+    behavior: domain
+    format: mrs
+  disney:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/disney.mrs
+    sha256: 6c6da49c66ab6f8d0c84a969828315199e258cf5316b91aeb8c6bd9259898577
+    behavior: domain
+    format: mrs
+  spotify:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/spotify.mrs
+    sha256: a13485a346bf4add7f8d3859453b11c9a03f34e1bf047c991f13dbe57c2a7e3f
+    behavior: domain
+    format: mrs
+  bilibili:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/bilibili.mrs
+    sha256: 5f5329b62eb0f4f27d900f15b085e1d89dd01f21c2613835fbc76fcecf86e0b8
+    behavior: domain
+    format: mrs
+  steam:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/steam.mrs
+    sha256: edfe30eb85f9e6b2b480b0a251bf4f72ace6a1b0d63aff584cb8f69698c7ee48
+    behavior: domain
+    format: mrs
+  steam-cn:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/steam@cn.mrs
+    sha256: fd88dd091178deb2881b1f3be35d0bd0d0e92d912104e989b8b348e9d607e8d9
+    behavior: domain
+    format: mrs
+  epicgames:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/epicgames.mrs
+    sha256: 87096a7c01ded9ac4cd8639dbd6871663c1df60b534c78cee34cace1e3b7bd3e
+    behavior: domain
+    format: mrs
+  blizzard:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/blizzard.mrs
+    sha256: 63df443056944fdd56467166852f99cf4fea9bb98d8107abd2ce9ea9728a78b6
+    behavior: domain
+    format: mrs
+  game-download:
+    url: https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/818b587aa7df167b177a209dfa7d7fe6fba3764f/Clash/Ruleset/GameDownload.list
+    sha256: a60f48cfabe5678c829a9edd619c0e36a1abbc79636718a08abd8ab237beeeb8
+    behavior: classical
+    format: text
+  docker:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/docker.mrs
+    sha256: 39623c359a043ccb14262d40a392c4fda2cc0fd431b92e354a203b18abbdc17e
+    behavior: domain
+    format: mrs
+  developer:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/category-dev.mrs
+    sha256: ebb35b911cfe61c45e524feb15ceb079ef8fb9a74e7651fcf1333519b15402ce
+    behavior: domain
+    format: mrs
+  apple:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/apple.mrs
+    sha256: 19ad87e1de1add691f83fa40c52587364e0d9a6f8413e5c925b72752f09f089b
+    behavior: domain
+    format: mrs
+  apple-cn:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/apple-cn.mrs
+    sha256: ec2428b5d5b56b235631305d605b4007bf7532d67fe264391587826b89f0de19
+    behavior: domain
+    format: mrs
+  microsoft:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/microsoft.mrs
+    sha256: 3aee9408043eb40a2bbf79ec0cab7aac82198e094ac1433586a38d1bd5cb2c6b
+    behavior: domain
+    format: mrs
+  microsoft-cn:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/microsoft@cn.mrs
+    sha256: ba61438136448454859e2eda5e1c0500a2415e6f794c4b0cdc35d2353b0bc009
+    behavior: domain
+    format: mrs
+  linux-canonical:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/canonical.mrs
+    sha256: 7e3998f12bf46c6dabff4c745c8ddc0a285d0b2719320147b4c8bc691a021c72
+    behavior: domain
+    format: mrs
+  linux-debian:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/debian.mrs
+    sha256: 6861db340eb62527c2cc21c4d52ee5569add11937843c9d7f44b4a96d90e86d0
+    behavior: domain
+    format: mrs
+  linux-archlinux:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/archlinux.mrs
+    sha256: 16fad69f0acda5b68fe69af2bb8a811fb6a9ee5b81034002d3b5f147df101fdc
+    behavior: domain
+    format: mrs
+  linux-fedora:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/fedora.mrs
+    sha256: b6ef00ba40eddd98e986ec4bd4d29a2461f2603e250de88a585cac2964b31884
+    behavior: domain
+    format: mrs
+  private:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/private.mrs
+    sha256: df452ab1bfb572f366f00001fa4525f16f137dc670aed2c60af0100dc397d3ec
+    behavior: domain
+    format: mrs
+  cn:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/cn.mrs
+    sha256: 0b8c7c4d9773471991dd65737fdb16f3bf1baf2512c8b764d4c235318f01b7c6
+    behavior: domain
+    format: mrs
+  geoip-cn:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geoip/cn.mrs
+    sha256: 895fd8e055ce9b26c297571c5244c2a314a1e2184122bd3b83276be75e0befb1
+    behavior: ipcidr
+    format: mrs
+  loyal-proxy:
+    url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/1aa9d915f68b8c9cd79c0b6d3e22a101c83c22f2/proxy.txt
+    sha256: 08fb43666b670cd810ee30e28443940de5a97841ae8b352ee7f51ee7118e427b
+    behavior: domain
+    format: yaml
+  loyal-direct:
+    url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/1aa9d915f68b8c9cd79c0b6d3e22a101c83c22f2/direct.txt
+    sha256: dfd64ace84a824ff520d8c442979213ccc794b00eb353c523627c437264c9997
+    behavior: domain
+    format: yaml
+  amazon:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/amazon.mrs
+    sha256: ea159f7916ad9cebf18c88bc37a56d3871607027089af254bcb44985a748bd23
+    format: mrs
+    behavior: domain
+  tiktok:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/tiktok.mrs
+    sha256: 00db2983b3cb4365e56ae8bcdc7f6085caa12d9c4358dbcbb0c75f00ecf4f7bd
+    format: mrs
+    behavior: domain
+  twitter:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/twitter.mrs
+    sha256: b287eac1d2a97da62e17cffddf55e0296665a289a41fba774fdba7397e6ea3f7
+    format: mrs
+    behavior: domain
+  facebook:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/facebook.mrs
+    sha256: f7792eedd3bb0966acd2800be52f983ef0eec339b2d0cfa3c1490afbdda29973
+    format: mrs
+    behavior: domain
+  instagram:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/instagram.mrs
+    sha256: 561e6b0c2b760a3cf574d1e2c0b27da432b62eb9000e297b00dbc924614de73e
+    format: mrs
+    behavior: domain
+  whatsapp:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/whatsapp.mrs
+    sha256: 23aa473f2a4f9069d31090271d3193ef4d9ed12b5e93e16c5ce23da75b8625a6
+    format: mrs
+    behavior: domain
+  category-cryptocurrency:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/category-cryptocurrency.mrs
+    sha256: 27ab27ff6589ab0e70bb591141d1f9d05609baff6c9aed148db2189da4c7a562
+    format: mrs
+    behavior: domain
+  paypal:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/21a0aeef70681851c15d4741381dda538c9e8700/geo/geosite/paypal.mrs
+    sha256: 280ee39cc3a7ce846b01818d0f2d07d847c19d70af23459de4c04fb6c89bf908
+    format: mrs
+    behavior: domain
+  cn-wechat:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/WeChat/WeChat.yaml
+    sha256: 10a541b6a4a2d13b47c61bc67fca72c78ba9c0a024bc439e3d83f8e398abb60a
+    behavior: classical
+    format: yaml
+  cn-douyin:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/DouYin/DouYin.yaml
+    sha256: fdfe20393b17988455f7715a8be15166b097c071551b938049874d39675dee41
+    behavior: classical
+    format: yaml
+  cn-xiaohongshu:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/XiaoHongShu/XiaoHongShu.yaml
+    sha256: f475fb523fdffc68b311e7eba595effe060a11c8226355c012ba8caefe4a976b
+    behavior: classical
+    format: yaml
+  cn-baidu:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Baidu/Baidu.yaml
+    sha256: 178ccb2d030efb23039388ad62de8d20a7579620a1ce69389fd27eef97bda9db
+    behavior: classical
+    format: yaml
+  cn-netease-music:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/NetEaseMusic/NetEaseMusic.yaml
+    sha256: 3bc7d02b45461af3de8d84b75795f44a041b4fc84761443665f7fe43f0aa640f
+    behavior: classical
+    format: yaml
+  cn-jd:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/JingDong/JingDong.yaml
+    sha256: 20a052bb10e0601f25afca13df5cae1448c022ed148f9d523870fd075f9c9c5e
+    behavior: classical
+    format: yaml
+  cn-alibaba:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Alibaba/Alibaba.yaml
+    sha256: 032960207f577289598d8153ae3e6e3d03f9a2e3f835496752c3c6b3c3fdaf97
+    behavior: classical
+    format: yaml
+  cn-meituan:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/MeiTuan/MeiTuan.yaml
+    sha256: a7238babc4f9385cfe0d02002ab98d834744843b8ade2684728fcfb02acd1990
+    behavior: classical
+    format: yaml
+  cn-tencent-video:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/TencentVideo/TencentVideo.yaml
+    sha256: bce56e741ff1e17d6c0e9131353f16f19ae7d0e821a303b7794e512778d541cb
+    behavior: classical
+    format: yaml
+  q-abema:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/abema.list
+    sha256: 53e5d5c354d951d5698cd72279f33bc392fe9ff3cf10b995c62b183e46d6f446
+    behavior: classical
+    format: text
+  q-bahamut:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/bahamut.list
+    sha256: e8ab82098cc725666b3196b7f00732a836971077d01c1e3a8397d8fde966f272
+    behavior: classical
+    format: text
+  q-apple-tv:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/apple-tv.list
+    sha256: dd39f055f93c50244dd2aec82004fedbecbb07a3596e62ec3c1de63bbc89d65f
+    behavior: classical
+    format: text
+  q-dazn:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/dazn.list
+    sha256: 00addea1ff4360aee73217dd60d13f6cb5b33e53f2054eeaddb82f289db0a022
+    behavior: classical
+    format: text
+  q-hulu:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/hulu.list
+    sha256: 4c18e2f09aa3e9e3c31a523c483afbcec64d952d8407ad0b74ca51c5684445b3
+    behavior: classical
+    format: text
+  q-niconico:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/niconico.list
+    sha256: 4cd3db7a7940b663f252ef358a2143f1395cd2ca77f0a367bf1bac58dc78dd93
+    behavior: classical
+    format: text
+  q-primevideo:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/primevideo.list
+    sha256: e11331d8a6ffb20d8e03569980be9c411a8aefd0df11dea15bc0a0f460af5f5d
+    behavior: classical
+    format: text
+  q-twitch:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/twitch.list
+    sha256: fa18ce59e06fc5a62c603ba4c20f321da7737da3f810f4c07eecaefc707f6378
+    behavior: classical
+    format: text
+  q-socialmedia-cn:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/socialmedia-cn.list
+    sha256: e42a2cd2c9831b2f405232e55f6684219e30d4786c8f09c286708cc9db3945c1
+    behavior: classical
+    format: text
+  q-gits:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/gits.list
+    sha256: f5481799b0e97ae6e697f03cedc7a18bc7a484e4d27703ca24048f18d5d2974b
+    behavior: classical
+    format: text
+  q-onedrive:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/onedrive.list
+    sha256: fad1bc4461cd887c9300300fdcacee0deb053039193dc71b34c9771b40e6df84
+    behavior: classical
+    format: text
+  q-games-cn:
+    url: https://raw.githubusercontent.com/QuixoticHeart/rule-set/031ca4654879bd90c1f428bbe7f3a8bf6b4353cd/meta/games-cn.list
+    sha256: 11394c2ede32d75dc33469aebb83c695e6472a64c6aa00e028ff316dc1ae6417
+    behavior: classical
+    format: text
+  v-cn:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/59e95af98dbc74feb3a582011bf01b73b08e5270/rules/clash/cn.yaml
+    sha256: 1be4d36728bd68f5f7e1d4af6c21960a02c92526c070673707196319f94f08d5
+    behavior: classical
+    format: yaml
+  v-global-media:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/59e95af98dbc74feb3a582011bf01b73b08e5270/rules/clash/global-media.yaml
+    sha256: d35942bbd5c9a2f917a0813b9a9d0bdac0ca0a47f9a2b1fe20fcb19925172e14
+    behavior: classical
+    format: yaml
+  v-perplexity:
+    url: https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/59e95af98dbc74feb3a582011bf01b73b08e5270/rules/clash/perplexity.yaml
+    sha256: 54b18e9cde86b7727910929b08219b688c6e8fa115d69034a24ddc2c1f68b9b0
+    behavior: classical
+    format: yaml
+  bm-dingtalk:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/DingTalk/DingTalk.yaml
+    sha256: f9d177208d0dbdf3b2771baf0818b9c7479724abccbf84241211ddb2a734964b
+    behavior: classical
+    format: yaml
+  bm-didi:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/DiDi/DiDi.yaml
+    sha256: ba6dc39684ec5a5df8e065a59d031f1ea2a3292e6f58cb28a2d6742e9a0ac73a
+    behavior: classical
+    format: yaml
+  bm-sf-express:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/SFExpress/SFExpress.yaml
+    sha256: aff00c405dfa72d25efafcfd1f2b956d641a5c93384124e510f985944af6b71d
+    behavior: classical
+    format: yaml
+  bm-unionpay:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/UnionPay/UnionPay.yaml
+    sha256: ec00aadea470ca813aea3952f78a2fedcbe43bdf4bfe00404877efd392ccce51
+    behavior: classical
+    format: yaml
+  bm-cmb:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/CMB/CMB.yaml
+    sha256: a29c06083145367fd1cebf42ce8ec9e4ed4690a74064c0b6c68543454b326237
+    behavior: classical
+    format: yaml
+  bm-icbc:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/ICBC/ICBC.yaml
+    sha256: dd8927892fd1ec7dc648aea876e2a05a374fe532a692ba08230f2790894b3481
+    behavior: classical
+    format: yaml
+  bm-ccb:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/CCB/CCB.yaml
+    sha256: 8dbcd1ca632a6333a40bb6eea0e119205fc67468a41f2a5c6b725e30c5dde809
+    behavior: classical
+    format: yaml
+  bm-iqiyi:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/iQIYI/iQIYI.yaml
+    sha256: 46dae845399159d1145a65fc11ce94cbef73cf3d65ac5cd32be8bd71928ea496
+    behavior: classical
+    format: yaml
+  bm-youku:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Youku/Youku.yaml
+    sha256: ae16b5c263e8e916086871c2b6c28687707bff3963a069804561b0a5f594b0c9
+    behavior: classical
+    format: yaml
+  bm-douyu:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Douyu/Douyu.yaml
+    sha256: 4f6e0a84f37a57f6fc1a18e2ef9efd8a6d6dff8153268102ff489922c883caff
+    behavior: classical
+    format: yaml
+  bm-huya:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/HuYa/HuYa.yaml
+    sha256: cb4acc769b2af26e6c3732f3302bad7afdc424571decec4c465e98bd12d1cd95
+    behavior: classical
+    format: yaml
+  bm-pdd:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Pinduoduo/Pinduoduo.yaml
+    sha256: 9c022acf368bd6bcdfadf9f7445e84c2d13c586209b192e25643a9ffc8720473
+    behavior: classical
+    format: yaml
+  bm-xianyu:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/XianYu/XianYu.yaml
+    sha256: cba3dc2d175968226f6ce224e0cf4463a40412b755657058b9d0b839b7b9855c
+    behavior: classical
+    format: yaml
+  bm-line:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Line/Line.yaml
+    sha256: 23af95c3f877d0754cd663ba3d4179aae821dc693be3b37cf7e98a02d0cb46b4
+    behavior: classical
+    format: yaml
+  bm-reddit:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Reddit/Reddit.yaml
+    sha256: bf20bcd7b2f841eb9cb2170f7e52ba4437f897eb697ac9e3f4041e674eb4cf2e
+    behavior: classical
+    format: yaml
+  bm-dropbox:
+    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/0b6897dc17e0c513d25449c935a9694818e32f0c/rule/Clash/Dropbox/Dropbox.yaml
+    sha256: 8dc09c2d1173000d9544cc7d0b1be5392d9d12887328b5c57e37804fdd8cbc2a
+    behavior: classical
+    format: yaml
+  dlc-amap:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/amap
+    sha256: 01495f44167284b3401a8a87f931d2fe08b2ccf8ba82b2e453dd92366e762791
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-ctrip:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/ctrip
+    sha256: 470d23fe757324b285657669b2d19645c9d362a4de5cf97c59f39711ceab0fd8
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-wps:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/wps
+    sha256: 6749064762e9b1d6f4a0c4defe2023b72b26da5329bf57dd628b6036d0b46607
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-feishu:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/feishu
+    sha256: 2af60550b0ee46ac2eae75b7bb9f2a5dbb3ff502dce2d24ba4db4c6e67bbaf85
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-wenshushu:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/wenshushu
+    sha256: fc2458b3aa9a3badb7b4b3b99a1b31c6fc44c338b678f90a8ba26e43368ded42
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-signal:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/signal
+    sha256: 2f36d2f4841bbb2c255b365dbbe1690fab8b6a721341d4b1660afb90f432cd01
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-bluesky:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/bluesky
+    sha256: df24abe3de1472cf7366ec4687adb2b72922a5ee3ac8fc72d3c958f07c18e34a
+    behavior: classical
+    format: text
+    source-format: dlc
+  dlc-notion:
+    url: https://raw.githubusercontent.com/v2fly/domain-list-community/f813b2be01ed574b8ab05a964f5fbb8ac6985a4b/data/notion
+    sha256: 068376eeeea9527bd2caa4d2e5dd65c944d8706f453c353ff9bdd315fb760527
+    behavior: classical
+    format: text
+    source-format: dlc

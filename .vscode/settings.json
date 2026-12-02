@@ -1,33 +1,17 @@
 {
   "files.eol": "\n",
-  "files.associations": {
-    "*.nft.in": "nft",
-    "*.sh.in": "shellscript",
-    "Caddyfile.example": "caddyfile"
-  },
   "editor.formatOnSave": true,
-  "python.analysis.typeCheckingMode": "off",
-  "basedpyright.analysis.typeCheckingMode": "standard",
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "python.languageServer": "None",
+  "ruff.importStrategy": "fromEnvironment",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.codeActionsOnSave": {
       "source.organizeImports.ruff": "explicit"
     }
   },
-  "[go]": {
-    "editor.defaultFormatter": "golang.go"
-  },
   "[shellscript]": {
     "editor.defaultFormatter": "mkhl.shfmt"
-  },
-  "[c]": {
-    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
-  },
-  "[nft]": {
-    "editor.defaultFormatter": "omBratteng.nftables"
-  },
-  "[caddyfile]": {
-    "editor.defaultFormatter": "matthewpi.caddyfile-support"
   },
   "[json]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
@@ -37,6 +21,5 @@
   },
   "[markdown]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
-  },
-  "python.languageServer": "None"
+  }
 }

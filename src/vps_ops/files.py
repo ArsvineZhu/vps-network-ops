@@ -3,13 +3,24 @@
 import json
 import os
 import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import cast
 
 
-def canonical_json(value) -> bytes:
+def canonical_json(value: object) -> bytes:
     return (
         json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
     ).encode()
+
+
+def object_fields(value: object, description: str) -> dict[str, object]:
+    if not isinstance(value, dict) or any(
+        not isinstance(key, str) for key in cast(dict[object, object], value)
+    ):
+        raise ValueError(f"expected an object with string keys for {description}")
+    return cast(dict[str, object], value)
 
 
 def fsync_directory(path: Path) -> None:
@@ -38,3 +49,14 @@ def atomic_write(path: Path, content: bytes, mode: int = 0o600) -> None:
         fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def workspace_lock(path: Path) -> Generator[None, None, None]:
+    import fcntl
+
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (path / "workspace.lock").open("a+b") as lock:
+        os.fchmod(lock.fileno(), 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield

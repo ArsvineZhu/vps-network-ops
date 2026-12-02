@@ -7,3 +7,7 @@
 *.ps1 text eol=lf
 *.whl binary
 *.gz binary
+
+# The upstream rule digests are computed over the original bytes.
+src/vps_ops/assets/rules/* -text
+src/vps_ops/assets/rules/*.lock.yaml text eol=lf

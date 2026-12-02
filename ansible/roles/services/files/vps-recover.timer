@@ -1,7 +1,0 @@
-[Unit]
-Description=VPS Network Ops deployment confirmation deadline
-
-[Timer]
-OnActiveSec=300s
-AccuracySec=1s
-Unit=vps-recover.service

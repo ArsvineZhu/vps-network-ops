@@ -1,0 +1,16 @@
+name: edge
+address: 192.0.2.7
+domain: sub.example.com
+ssh_port: 23899
+ipv6: unavailable
+ports:
+  hy2: [61379, 61380]
+  raw: [61702, 61706]
+  xhttp: [61951, 61954]
+  subscription: 62247
+  xhttp_internal: 62337
+reality:
+  target: "reality.example.com:443"
+  sni: reality.example.com
+  public_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  short_id: "174fa18be1b6d37e"

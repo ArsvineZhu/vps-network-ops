@@ -1,0 +1,5 @@
+port: 63921
+sshd_port: 62949
+client_port: 63673
+server_name: rescue.example.com
+account: operator

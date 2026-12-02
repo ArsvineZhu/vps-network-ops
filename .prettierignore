@@ -1,5 +1,5 @@
 docs/agents/CONSTITUTION.zh-CN.md
-system/tcpfp/mirage-syn/licenses/
+src/vps_ops/assets/rules/
 uv.lock
 package-lock.json
 build/

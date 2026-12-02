@@ -1,18 +1,18 @@
 # 源码索引
 
-| 位置                                                   | 职责                                           |
-| ------------------------------------------------------ | ---------------------------------------------- |
-| `src/vps_ops/cli.py`、`output.py`                      | 命令解析和公开输出                             |
-| `src/vps_ops/models.py`、`workspace.py`、`identity.py` | 类型合同、单一 Vault 和授权变更                |
-| `src/vps_ops/compile.py`、`render/`                    | 路径编译，生成核心、订阅、网络和服务配置       |
-| `src/vps_ops/operations.py`、`transport.py`            | OpenSSH 和 Ansible 部署、激活及确认            |
-| `src/vps_ops/probes.py`、`backup.py`                   | 出口探测、诊断、备份和迁机                     |
-| `src/vps_ops/node/`                                    | Python 3.12 标准库节点辅助程序                 |
-| `ansible/`                                             | 安装系统包、受管账户和版本制品，上传生成的发布 |
-| `system/tcpfp/mirage-syn/`                             | 可选的 IPv4 SYN 外观处理器                     |
-| `system/tcp-congestion/`                               | 控制公开 TCP 入口监听的拥塞算法                |
-| `artifacts.lock.yaml`                                  | 固定版本、架构制品和官方校验依据               |
-| `examples/`                                            | 主机、独立出口和两类中转配置                   |
-| `tests/`                                               | 合同、发布和明确指定的测试虚拟机               |
-
-重设计的实现范围见[规格](docs/superpowers/specs/2026-11-19-vps-platform-design.md)和[实施计划](docs/superpowers/plans/2026-11-19-vps-platform-implementation.md)。
+| 文件或目录                                   | 职责                                   |
+| -------------------------------------------- | -------------------------------------- |
+| `src/vps_ops/cli.py`                         | 控制端命令和设备操作                   |
+| `src/vps_ops/fleet.py`、`workspace.py`       | IPv4-only 清单、端口、设备凭据与 Vault |
+| `src/vps_ops/bundle.py`                      | Mihomo、Xray、Caddy、规则和发布目录    |
+| `src/vps_ops/clients.py`、`shadowrocket.py`  | 客户端节点与订阅                       |
+| `src/vps_ops/firewall.py`                    | 服务器 nftables、UDP 端口池和设备撤销  |
+| `src/vps_ops/syn.py`                         | 带设备标记的初始 IPv4 SYN 处理         |
+| `src/vps_ops/openvpn.py`                     | 原包出口的设备 PKI、配置与转发规则     |
+| `src/vps_ops/manifest.py`                    | 发布清单类型、合法性与文件完整性校验   |
+| `src/vps_ops/deployment.py`、`panel.py`      | 本机发布、面板模板、启用确认和回滚     |
+| `src/vps_ops/rescue.py`                      | 独立 GOST QUIC 和救援 OpenSSH          |
+| `src/vps_ops/rules.py`                       | 规则快照下载、校验和加载               |
+| `src/vps_ops/artifacts.py`、`runtime.py`     | 校验官方制品、组装和安装私有运行时     |
+| `src/vps_ops/node_package.py`、`node_cli.py` | Python 3.12 节点应用器                 |
+| `tests/lab/`                                 | 仅面向隔离命名空间和 QEMU 实例的验收   |

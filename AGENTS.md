@@ -8,7 +8,7 @@
 
 生产凭据、订阅地址和真实连接数据留在仓库外。管理服务器时保持并复用同一个交互式 SSH 登录，通过已有终端会话连续执行命令，启用连接保活；检查结束后也保留登录供后续操作使用。仅在连接断开或用户明确要求时重新登录或退出，避免反复建立连接让用户频繁触摸安全密钥。按用户明确的工作范围操作；变更后检查实际服务路径。
 
-Python 使用 `uv`、Ruff 和 BasedPyright；Go 使用 goimports、`go vet`、Staticcheck 和 `go test`；Shell 使用 shfmt 和 ShellCheck；C 使用 clang-format 和 clang；配置及 Markdown 使用 Prettier。命令见 [开发指南](docs/DEVELOPMENT.md)。只运行与当前修改有关的检查；测试保护真实行为与独立失败，不为测试增加生产接口或重复实现。
+Python 使用 `uv`、Ruff 和 BasedPyright。生产代码使用严格模式，测试使用标准模式。外部输入的结构由入口验证，业务逻辑使用明确的类型。Shell 使用 shfmt 和 ShellCheck。配置及 Markdown 使用 Prettier。按改动选择 [开发指南](docs/DEVELOPMENT.md) 中的检查，工具支持原生诊断输出。测试保护真实行为与独立失败，不为测试增加生产接口或重复实现。
 
 涉及依赖、工具链和外部服务的版本时，核对当前官方资料及实际环境，再确定要求和锁定版本；不要凭记忆假定版本仍然有效。
 
