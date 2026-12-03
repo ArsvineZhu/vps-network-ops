@@ -6,20 +6,32 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
+from typing import TypedDict, cast
 
 from . import appearance
 from .files import atomic_write, workspace_lock
+
+
+class HopManifest(TypedDict):
+    hop: str
+    address: str
+    needs_tls: bool
+    files: dict[str, str]
+
 
 NODE = "/usr/bin/python3 /usr/local/bin/vps-ops-node.pyz"
 RELAY = "vps-hop-relay"
 SUBSCRIPTIONS = "vps-hop-subscriptions"
 NETWORK = "vps-hop-network"
 SYN = "vps-hop-syn"
+CERT_SYNC = "vps-hop-cert-sync"
 TIMER = "vps-hop-rollback"
 SERVICES = (NETWORK, SYN, RELAY, SUBSCRIPTIONS)
 PACKAGES = ("nftables", "unattended-upgrades", "needrestart", "libnetfilter-queue1")
 FIREWALL = Path("/etc/nftables.d/vps-hop.nft")
+CADDY_CERTS = Path("/var/lib/vps-hop-sub/caddy/certificates/acme-v02.api.letsencrypt.org-directory")
 SANDBOX = """NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
@@ -36,6 +48,14 @@ SystemCallArchitectures=native
 HOST_FILES = {
     "/etc/sysctl.d/90-vps-hop.conf": """net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
+net.ipv4.tcp_slow_start_after_idle = 0
+net.ipv4.tcp_mtu_probing = 1
+net.ipv4.tcp_fastopen = 2
+net.core.rmem_max = 33554432
+net.core.wmem_max = 33554432
+net.ipv4.tcp_rmem = 4096 262144 33554432
+net.ipv4.tcp_wmem = 4096 262144 33554432
+net.ipv4.tcp_notsent_lowat = 131072
 net.ipv4.conf.all.accept_redirects = 0
 net.ipv4.conf.default.accept_redirects = 0
 net.ipv6.conf.all.accept_redirects = 0
@@ -99,22 +119,60 @@ def command(
     return result
 
 
-def units(root: Path) -> dict[str, str]:
+def caddy_cert_paths(address: str) -> tuple[Path, Path]:
+    folder = CADDY_CERTS / address
+    return folder / f"{address}.crt", folder / f"{address}.key"
+
+
+def sync_cert(root: Path, address: str | None = None, wait: int = 0) -> bool:
+    """Copy Caddy's shortlived IP cert for vps-hop-relay and reload if it changed."""
+    if address is None:
+        manifest = json.loads((root / "current/manifest.json").read_bytes())
+        address = str(manifest["address"])
+    src_cert, src_key = caddy_cert_paths(address)
+    deadline = time.monotonic() + wait
+    while not (src_cert.is_file() and src_key.is_file()):
+        if time.monotonic() >= deadline:
+            raise FileNotFoundError(f"Caddy IP certificate not ready at {src_cert}")
+        time.sleep(0.5)
+    cert_bytes, key_bytes = src_cert.read_bytes(), src_key.read_bytes()
+    tls_dir = root / "tls"
+    tls_dir.mkdir(mode=0o750, parents=True, exist_ok=True)
+    shutil.chown(tls_dir, "root", "vps-hop-relay")
+    dst_cert, dst_key = tls_dir / "cert.pem", tls_dir / "key.pem"
+    changed = (
+        not dst_cert.is_file()
+        or not dst_key.is_file()
+        or dst_cert.read_bytes() != cert_bytes
+        or dst_key.read_bytes() != key_bytes
+    )
+    if changed:
+        atomic_write(dst_cert, cert_bytes, mode=0o640)
+        atomic_write(dst_key, key_bytes, mode=0o640)
+        shutil.chown(dst_cert, "root", "vps-hop-relay")
+        shutil.chown(dst_key, "root", "vps-hop-relay")
+        if command("systemctl", "is-active", "--quiet", RELAY, check=False).returncode == 0:
+            command("systemctl", "restart", RELAY)
+    return changed
+
+
+def units(root: Path, address: str) -> dict[str, str]:
     runtime, current = root / "runtime", root / "current"
     service = "[Unit]\nDescription={}\n{}\n[Service]\n{}\n[Install]\nWantedBy=multi-user.target\n"
     after = f"Requires={NETWORK}.service {SYN}.service\nAfter={NETWORK}.service {SYN}.service"
+    cert_path, _ = caddy_cert_paths(address)
     return {
-        NETWORK: service.format(
+        f"{NETWORK}.service": service.format(
             "VPS hop egress routes",
             "Wants=network-online.target\nAfter=network-online.target nftables.service",
             f"Type=oneshot\nRemainAfterExit=yes\nExecStart={NODE} hop network --root {root}",
         ),
-        SYN: service.format(
+        f"{SYN}.service": service.format(
             "VPS hop SYN layout",
             f"Requires={NETWORK}.service\nAfter={NETWORK}.service",
             f"Type=notify\nExecStart={NODE} syn\nRestart=on-failure",
         ),
-        RELAY: service.format(
+        f"{RELAY}.service": service.format(
             "VPS hop relay",
             after,
             "User=vps-hop-relay\nGroup=vps-hop-relay\nUMask=0077\n"
@@ -123,7 +181,7 @@ def units(root: Path) -> dict[str, str]:
             "AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW\n"
             "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW\n" + SANDBOX,
         ),
-        SUBSCRIPTIONS: service.format(
+        f"{SUBSCRIPTIONS}.service": service.format(
             "VPS hop subscriptions",
             "Wants=network-online.target\nAfter=network-online.target",
             "User=vps-hop-sub\nGroup=vps-hop-sub\nUMask=0077\nStateDirectory=vps-hop-sub\n"
@@ -133,19 +191,28 @@ def units(root: Path) -> dict[str, str]:
             "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n"
             + SANDBOX,
         ),
+        f"{CERT_SYNC}.service": (
+            "[Unit]\nDescription=Sync Caddy IP certificate to VPS hop relay\n"
+            f"[Service]\nType=oneshot\nExecStart={NODE} hop sync-cert --root {root}\n"
+        ),
+        f"{CERT_SYNC}.path": (
+            "[Unit]\nDescription=Watch Caddy IP certificate renewal\n"
+            f"[Path]\nPathChanged={cert_path}\n"
+            "[Install]\nWantedBy=multi-user.target\n"
+        ),
     }
 
 
-def load_release(source: Path) -> tuple[str, dict[str, str]]:
+def load_release(source: Path) -> tuple[str, HopManifest]:
     raw = (source / "manifest.json").read_bytes()
-    files: dict[str, str] = json.loads(raw)["files"]
-    for name, digest in files.items():
+    manifest = cast("HopManifest", json.loads(raw))
+    for name, digest in manifest["files"].items():
         if (
             ".." in Path(name).parts
             or hashlib.sha256((source / name).read_bytes()).hexdigest() != digest
         ):
             raise ValueError(f"release file does not match the manifest: {name}")
-    return hashlib.sha256(raw).hexdigest(), files
+    return hashlib.sha256(raw).hexdigest(), manifest
 
 
 def prepare_host() -> None:
@@ -212,33 +279,41 @@ def activate(root: Path, release: Path | None) -> None:
     if release is None:
         FIREWALL.unlink(missing_ok=True)
         command("nft", "destroy", "table", "inet", "vps_hop")
+        command("systemctl", "disable", "--now", f"{CERT_SYNC}.path", check=False)
         command("systemctl", "disable", *SERVICES, check=False)
         return
+    manifest = json.loads((release / "manifest.json").read_bytes())
     atomic_write(FIREWALL, (release / "vps-hop.nft").read_bytes(), mode=0o644)
     command("nft", "-f", FIREWALL)
-    command("systemctl", "enable", *SERVICES)
-    command("systemctl", "start", *SERVICES)
+    command("systemctl", "enable", *SERVICES, f"{CERT_SYNC}.path")
+    command("systemctl", "start", SUBSCRIPTIONS, f"{CERT_SYNC}.path")
+    if manifest.get("needs_tls"):
+        sync_cert(root, str(manifest["address"]), wait=60)
+    command("systemctl", "start", NETWORK, SYN, RELAY)
     for name in SERVICES:
         command("systemctl", "is-active", "--quiet", name)
 
 
 def apply(source: Path, root: Path, seconds: int = 300) -> str:
     source, root = source.resolve(), root.resolve()
-    release_id, files = load_release(source)
+    release_id, manifest = load_release(source)
+    address = manifest["address"]
     with workspace_lock(root):
         pending = root / "pending.json"
         if pending.exists():
             raise ValueError("confirm or roll back the pending release first")
         prepare_host()
+        root.chmod(0o711)
+        if manifest.get("needs_tls") and caddy_cert_paths(address)[0].is_file():
+            sync_cert(root, address)
         validate(source, root)
         current = root / "current"
         previous = current.resolve().name if current.exists() else None
         stage = root / "releases" / release_id
-        install(source, stage, files)
-        root.chmod(0o711)
+        install(source, stage, manifest["files"])
         (root / "releases").chmod(0o711)
-        for name, unit in units(root).items():
-            atomic_write(Path(f"/etc/systemd/system/{name}.service"), unit.encode(), mode=0o644)
+        for filename, content in units(root, address).items():
+            atomic_write(Path(f"/etc/systemd/system/{filename}"), content.encode(), mode=0o644)
         command("systemctl", "daemon-reload")
         atomic_write(pending, json.dumps({"previous": previous, "candidate": release_id}).encode())
         command(
@@ -297,6 +372,6 @@ def status(root: Path) -> dict[str, object]:
         "awaiting_confirmation": (root / "pending.json").exists(),
         "services": {
             name: command("systemctl", "is-active", name, check=False).stdout.decode().strip()
-            for name in SERVICES
+            for name in (*SERVICES, f"{CERT_SYNC}.path")
         },
     }

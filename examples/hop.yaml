@@ -3,6 +3,8 @@ label: Alice
 address: 198.51.100.10
 ssh_port: 22
 vless_port: 443
+anytls_port: 62417
+hy2_port: 63829
 subscription_port: 61672
 reality:
   sni: www.cloudflare.com
@@ -19,4 +21,3 @@ devices:
   - { id: windows, platform: windows }
   - { id: iphone, platform: ios }
   - { id: android, platform: android }
-transit_gateways: []

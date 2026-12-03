@@ -35,7 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("syn")
     hop = commands.add_parser("hop").add_subparsers(dest="operation", required=True)
     hop.add_parser("apply").add_argument("--bundle", type=Path, required=True)
-    for name in ("confirm", "rollback", "network", "status"):
+    for name in ("confirm", "rollback", "network", "sync-cert", "status"):
         hop.add_parser(name)
     for sub in (*commands.choices.values(), *hop.choices.values()):
         sub.add_argument("--root", type=Path)
@@ -71,6 +71,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 hop_node.rollback(root)
             case "hop", "network":
                 hop_node.network()
+            case "hop", "sync-cert":
+                hop_node.sync_cert(root)
             case _:
                 print(json.dumps(hop_node.status(root)))
     except (ValueError, OSError, RuntimeError) as error:

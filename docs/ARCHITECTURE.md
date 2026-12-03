@@ -10,9 +10,9 @@ Mihomo 的 HY2 与 RAW 监听公网 IPv4，XHTTP 只监听回环，由 Caddy 经
 
 ## 中转跳板
 
-一份私有 `hop.yaml` 与生成的 `state.json` 描述 VLESS REALITY 入口、本机直出外观与固定商业 SOCKS5 出口。sing-box 按认证用户把流量路由到带外观标记的直出出站或商业出口，商业出口不支持 UDP 时拒绝对应 UDP。Caddy 使用 Let's Encrypt 短期 IP 证书经 HTTP-01 维护私有订阅与规则。
+一份私有 `hop.yaml` 与生成的 `state.json` 描述 AnyTLS、Hysteria2 和 VLESS REALITY 三协议入口、本机直出外观与固定商业 SOCKS5 出口。sing-box 按认证用户把流量路由到带外观标记的直出出站或商业出口，商业出口不支持 UDP 时拒绝对应 UDP。Caddy 使用 Let's Encrypt 短期 IP 证书经 HTTP-01 维护私有订阅、规则与 `/ping` 测速端点，`vps-hop-cert-sync.path` 在证书续期后自动同步给 sing-box。
 
-节点应用器 `vps-ops-node.pyz hop apply` 在同一事务中写入宿主机防火墙 `table inet vps_hop`、SSH 与 sysctl 参数、自动安全更新、策略路由、SYN 队列守护进程以及受沙箱约束的 sing-box 与 Caddy 单元，并启用定时回滚。
+节点应用器 `vps-ops-node.pyz hop apply` 在同一事务中写入宿主机防火墙 `table inet vps_hop`、SSH 与 BBR/连接池内核参数、自动安全更新、策略路由、SYN 队列守护进程以及受沙箱约束的 sing-box 与 Caddy 单元，并启用定时回滚。Mihomo 客户端节点统一经 `Alice-Transit`（默认 `DIRECT`）出站，可通过本地 1 行 URL 覆写接入任意机场并按 `/ping` 延迟自动选路。
 
 ## TCP 外观与原包模式
 

@@ -1,4 +1,4 @@
-"""Relay hop: VLESS REALITY on sing-box with a direct exit and fixed commercial SOCKS5 exits.
+"""Relay hop: AnyTLS, Hysteria2 and VLESS REALITY on sing-box with direct and commercial exits.
 
 The private hop directory holds `hop.yaml` and the generated `state.json`. A build produces
 the node release, which the node helper applies, and the client files for each device.
@@ -16,10 +16,10 @@ from uuid import uuid4
 
 import yaml
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 
 from . import rules
-from .appearance import APPEARANCES, Appearance, ordered, queue_rules
+from .appearance import APPEARANCES, ordered, queue_rules
 from .clients import RULE_GROUPS
 from .files import atomic_write
 from .hop_routing import CAMPUS_SUFFIXES, ISP, domain_rules, provider_order, selectors
@@ -29,6 +29,8 @@ from .shadowrocket import GROUPS
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
 Port = Annotated[int, Field(ge=1, le=65535)]
 ROOT = "/etc/vps-hop"
+TLS_CERT = f"{ROOT}/tls/cert.pem"
+TLS_KEY = f"{ROOT}/tls/key.pem"
 SUBSCRIPTION_FILES = ("mihomo.yaml", "provider.yaml", "shadowrocket", "shadowrocket.conf")
 
 
@@ -65,11 +67,22 @@ class Hop(Model):
     address: IPv4Address
     ssh_port: Port = 22
     vless_port: Port = 443
+    anytls_port: Port | None = None
+    hy2_port: Port | None = None
     subscription_port: Port
     reality: Reality
     upstream: Upstream
     devices: tuple[HopDevice, ...] = Field(min_length=1)
-    transit_gateways: tuple[str, ...] = ()
+    transit_filter: str = "(?i)美国|US|洛杉矶|圣何塞|硅谷|西雅图|日本|JP|新加坡|SG|香港|HK"
+
+    @model_validator(mode="after")
+    def distinct_ports(self):
+        tcp = [self.ssh_port, 80, self.vless_port, self.subscription_port]
+        if self.anytls_port is not None:
+            tcp.append(self.anytls_port)
+        if len(tcp) != len(set(tcp)):
+            raise ValueError("hop TCP ports overlap")
+        return self
 
     @property
     def origin(self) -> str:
@@ -78,6 +91,10 @@ class Hop(Model):
     @property
     def direct(self) -> str:
         return f"{self.label}-Direct"
+
+    @property
+    def transit(self) -> str:
+        return f"{self.label}-Transit"
 
 
 class DeviceState(Model):
@@ -124,12 +141,79 @@ def load(directory: Path) -> tuple[Hop, State]:
     return hop, state
 
 
-def node_name(hop: Hop, appearance: Appearance) -> str:
-    return f"{hop.direct} · {appearance.label}"
+def entry_name(base: str, protocol: str, primary: str) -> str:
+    if protocol == primary:
+        return base
+    return f"{base} · {protocol.upper()}"
+
+
+def primary_protocol(hop: Hop) -> str:
+    if hop.anytls_port is not None:
+        return "anytls"
+    if hop.hy2_port is not None:
+        return "hy2"
+    return "vless"
 
 
 def relay(hop: Hop, state: State) -> dict[str, object]:
-    users: list[dict[str, str]] = []
+    vless_users: list[dict[str, str]] = []
+    password_users: list[dict[str, str]] = []
+    for device_id, entry in state.devices.items():
+        for name, uuid in entry.direct.items():
+            user = f"{device_id}-{name}"
+            vless_users.append({"name": user, "uuid": uuid})
+            password_users.append({"name": user, "password": uuid})
+        for port, uuid in entry.exits.items():
+            user = f"{device_id}-{port}"
+            vless_users.append({"name": user, "uuid": uuid})
+            password_users.append({"name": user, "password": uuid})
+
+    inbounds: list[dict[str, object]] = [
+        {
+            "type": "vless",
+            "tag": "reality",
+            "listen": "0.0.0.0",
+            "listen_port": hop.vless_port,
+            "users": vless_users,
+            "tls": {
+                "enabled": True,
+                "server_name": hop.reality.sni,
+                "reality": {
+                    "enabled": True,
+                    "handshake": {"server": str(hop.reality.address), "server_port": 443},
+                    "private_key": state.private_key,
+                    "short_id": [state.short_id],
+                },
+            },
+        }
+    ]
+    ip_tls = {"enabled": True, "certificate_path": TLS_CERT, "key_path": TLS_KEY}
+    if hop.anytls_port is not None:
+        inbounds.append(
+            {
+                "type": "anytls",
+                "tag": "anytls",
+                "listen": "0.0.0.0",
+                "listen_port": hop.anytls_port,
+                "users": password_users,
+                "tls": ip_tls,
+            }
+        )
+    if hop.hy2_port is not None:
+        inbounds.append(
+            {
+                "type": "hysteria2",
+                "tag": "hy2",
+                "listen": "0.0.0.0",
+                "listen_port": hop.hy2_port,
+                "up_mbps": 500,
+                "down_mbps": 500,
+                "ignore_client_bandwidth": False,
+                "users": password_users,
+                "tls": ip_tls,
+            }
+        )
+
     rules_: list[dict[str, object]] = [
         {"ip_version": 6, "action": "reject"},
         {"ip_is_private": True, "action": "reject"},
@@ -157,35 +241,14 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
             rules_.append({"auth_user": names, "network": "udp", "action": "reject"})
         outbounds.append(outbound)
         rules_.append({"auth_user": names, "action": "route", "outbound": tag})
-    for device_id, entry in state.devices.items():
-        users += [
-            {"name": f"{device_id}-{name}", "uuid": uuid} for name, uuid in entry.direct.items()
-        ]
-        users += [
-            {"name": f"{device_id}-{port}", "uuid": uuid} for port, uuid in entry.exits.items()
-        ]
     return {
         "log": {"level": "warn", "timestamp": True},
-        "dns": {"servers": [{"type": "local", "tag": "host"}], "final": "host"},
-        "inbounds": [
-            {
-                "type": "vless",
-                "tag": "reality",
-                "listen": "0.0.0.0",
-                "listen_port": hop.vless_port,
-                "users": users,
-                "tls": {
-                    "enabled": True,
-                    "server_name": hop.reality.sni,
-                    "reality": {
-                        "enabled": True,
-                        "handshake": {"server": str(hop.reality.address), "server_port": 443},
-                        "private_key": state.private_key,
-                        "short_id": [state.short_id],
-                    },
-                },
-            }
-        ],
+        "dns": {
+            "servers": [{"type": "local", "tag": "host"}],
+            "final": "host",
+            "cache_capacity": 4096,
+        },
+        "inbounds": inbounds,
         "outbounds": outbounds,
         "route": {
             "default_domain_resolver": {"server": "host", "strategy": "ipv4_only"},
@@ -194,35 +257,98 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
     }
 
 
-def nodes(hop: Hop, state: State, device: HopDevice) -> list[dict[str, object]]:
-    entry = state.devices[device.id]
-    common: dict[str, object] = {
+def make_node(
+    hop: Hop, state: State, device: HopDevice, protocol: str, name: str, secret: str, udp: bool
+) -> dict[str, object]:
+    server = str(hop.address)
+    if protocol == "anytls":
+        assert hop.anytls_port is not None
+        desktop = device.platform == "windows"
+        return {
+            "name": name,
+            "type": "anytls",
+            "server": server,
+            "port": hop.anytls_port,
+            "password": secret,
+            "udp": udp,
+            "client-fingerprint": "chrome",
+            "skip-cert-verify": False,
+            "idle-session-check-interval": 30,
+            "idle-session-timeout": 60 if desktop else 30,
+            "min-idle-session": 2 if desktop else 0,
+            "dialer-proxy": hop.transit,
+        }
+    if protocol == "hy2":
+        assert hop.hy2_port is not None
+        return {
+            "name": name,
+            "type": "hysteria2",
+            "server": server,
+            "port": hop.hy2_port,
+            "password": secret,
+            "udp": udp,
+            "up": "100 Mbps",
+            "down": "300 Mbps",
+            "skip-cert-verify": False,
+            "dialer-proxy": hop.transit,
+        }
+    return {
+        "name": name,
         "type": "vless",
-        "server": str(hop.address),
+        "server": server,
         "port": hop.vless_port,
+        "uuid": secret,
         "tls": True,
+        "udp": udp,
         "packet-encoding": "xudp",
         "servername": hop.reality.sni,
         "client-fingerprint": "chrome",
         "reality-opts": {"public-key": state.public_key, "short-id": state.short_id},
+        "dialer-proxy": hop.transit,
     }
-    direct: list[dict[str, object]] = [
-        {"name": node_name(hop, item), "uuid": entry.direct[item.name], "udp": True, **common}
-        for item in ordered(device.platform)
-    ]
-    exits: list[dict[str, object]] = [
-        {"name": item.name, "uuid": entry.exits[str(item.port)], "udp": item.udp, **common}
-        for item in hop.upstream.exits
-    ]
-    return direct + exits
 
 
-def policy(hop: Hop, device: HopDevice, route: list[str]) -> dict[str, list[str]]:
+def protocols(hop: Hop) -> tuple[str, ...]:
+    enabled: list[str] = []
+    if hop.anytls_port is not None:
+        enabled.append("anytls")
+    if hop.hy2_port is not None:
+        enabled.append("hy2")
+    enabled.append("vless")
+    return tuple(enabled)
+
+
+def nodes(
+    hop: Hop, state: State, device: HopDevice
+) -> tuple[list[dict[str, object]], list[str], list[str]]:
+    entry = state.devices[device.id]
+    primary = primary_protocol(hop)
+    direct_nodes: list[dict[str, object]] = []
+    exit_nodes: list[dict[str, object]] = []
+    for protocol in protocols(hop):
+        for item in ordered(device.platform):
+            name = entry_name(f"{hop.direct} · {item.label}", protocol, primary)
+            direct_nodes.append(
+                make_node(hop, state, device, protocol, name, entry.direct[item.name], True)
+            )
+        for item in hop.upstream.exits:
+            name = entry_name(item.name, protocol, primary)
+            exit_nodes.append(
+                make_node(hop, state, device, protocol, name, entry.exits[str(item.port)], item.udp)
+            )
+    direct_names = [str(node["name"]) for node in direct_nodes]
+    exit_names = [str(node["name"]) for node in exit_nodes]
+    return direct_nodes + exit_nodes, direct_names, exit_names
+
+
+def policy(
+    hop: Hop, direct_names: list[str], exit_names: list[str], route: list[str], *, mihomo_mode: bool
+) -> dict[str, list[str]]:
     groups = dict.fromkeys(rule.split(",")[2] for rule in route)
-    choices = selectors(
-        sorted(set(groups) - {"REJECT"}), hop.direct, [item.name for item in hop.upstream.exits]
-    )
-    return {hop.direct: [node_name(hop, item) for item in ordered(device.platform)], **choices}
+    choices = selectors(sorted(set(groups) - {"REJECT"}), hop.direct, exit_names)
+    choices["Updates"] = [hop.direct, "DIRECT", "REJECT"]
+    head = {hop.transit: ["DIRECT"]} if mihomo_mode else {}
+    return {**head, hop.direct: direct_names, **choices}
 
 
 def shared_rules(hop: Hop) -> list[str]:
@@ -234,7 +360,12 @@ def campus_names(wildcard: str) -> list[str]:
 
 
 def mihomo(
-    hop: Hop, device: HopDevice, proxies: list[dict[str, object]], catalog: rules.Catalog
+    hop: Hop,
+    device: HopDevice,
+    proxies: list[dict[str, object]],
+    direct_names: list[str],
+    exit_names: list[str],
+    catalog: rules.Catalog,
 ) -> dict[str, object]:
     route = ["IP-CIDR6,::/0,REJECT,no-resolve", *shared_rules(hop)]
     providers: dict[str, dict[str, object]] = {}
@@ -251,7 +382,7 @@ def mihomo(
             "proxy": "Updates",
         }
         route.append(f"RULE-SET,{name},{group}")
-    choices = policy(hop, device, route)
+    choices = policy(hop, direct_names, exit_names, route, mihomo_mode=True)
     guarded: list[str] = []
     for rule in route:
         guarded.append(rule)
@@ -298,7 +429,7 @@ def mihomo(
 
 
 def share_links(hop: Hop, state: State, proxies: list[dict[str, object]]) -> bytes:
-    query = urlencode(
+    vless_query = urlencode(
         {
             "encryption": "none",
             "security": "reality",
@@ -309,20 +440,39 @@ def share_links(hop: Hop, state: State, proxies: list[dict[str, object]]) -> byt
             "sid": state.short_id,
         }
     )
-    links = [
-        f"vless://{node['uuid']}@{hop.address}:{hop.vless_port}?{query}#{quote(str(node['name']))}"
-        for node in proxies
-    ]
+    links: list[str] = []
+    for node in proxies:
+        kind = node["type"]
+        label = quote(str(node["name"]))
+        if kind == "anytls":
+            links.append(
+                f"anytls://{node['password']}@{hop.address}:{node['port']}?insecure=0#{label}"
+            )
+        elif kind == "hysteria2":
+            links.append(
+                f"hysteria2://{node['password']}@{hop.address}:{node['port']}?insecure=0#{label}"
+            )
+        else:
+            links.append(
+                f"vless://{node['uuid']}@{hop.address}:{node['port']}?{vless_query}#{label}"
+            )
     return base64.b64encode(("\n".join(links) + "\n").encode())
 
 
-def shadowrocket(hop: Hop, state: State, device: HopDevice, catalog: rules.Catalog) -> bytes:
+def shadowrocket(
+    hop: Hop,
+    state: State,
+    device: HopDevice,
+    direct_names: list[str],
+    exit_names: list[str],
+    catalog: rules.Catalog,
+) -> bytes:
     token = state.devices[device.id].subscription
     route = ["IP-CIDR,::/0,REJECT,no-resolve", *shared_rules(hop)]
     for name, group in provider_order(GROUPS).items():
         if (record := catalog.shadowrocket.get(name)) is not None:
             route.append(f"RULE-SET,{hop.origin}/rules/{record.file},{group}")
-    choices = policy(hop, device, route)
+    choices = policy(hop, direct_names, exit_names, route, mihomo_mode=False)
     lines = [
         "[General]",
         "ipv6 = true",
@@ -349,29 +499,45 @@ def shadowrocket(hop: Hop, state: State, device: HopDevice, catalog: rules.Catal
     return "\n".join(lines).encode()
 
 
-def transit_extension(hop: Hop, profile: dict[str, object]) -> bytes:
-    """Clash Verge script that reaches the hop through the gateways of another subscription."""
-    imported = {
-        key: profile[key] for key in ("proxy-groups", "rule-providers", "rules", "dns", "sniffer")
-    }
-    gateways = json.dumps(list(hop.transit_gateways), ensure_ascii=False)
-    source = f"""const hopNodes = {json.dumps(profile["proxies"], ensure_ascii=False)};
-const hopPolicy = {json.dumps(imported, ensure_ascii=False)};
+def transit_override(hop: Hop) -> bytes:
+    """Client-local Mihomo JS override (Clash Verge / FlClash) injecting an airport provider."""
+    ping = f"{hop.origin}/ping"
+    auto = f"{hop.transit}-Auto"
+    return f"""// 仅修改下面这一行即可切换机场；适用于 Clash Verge 与 FlClash 脚本覆写。
+const AIRPORT_URL = "https://替换为你的机场订阅链接";
+const FILTER = {json.dumps(hop.transit_filter, ensure_ascii=False)};
 
 function main(config) {{
-  const gateways = {gateways};
-  const existing = config.proxies || [];
-  const candidates = gateways.filter(name => existing.some(node => node.name === name));
-  if (!candidates.length) throw new Error("当前订阅里没有可用的 {hop.label} 中转节点");
-  const nodes = hopNodes.map(node => ({{...node, "dialer-proxy": "{hop.label}-Transit"}}));
-  const names = new Set(nodes.map(node => node.name));
-  const proxies = [...existing.filter(node => !names.has(node.name)), ...nodes];
-  const transit = {{name: "{hop.label}-Transit", type: "select", proxies: candidates}};
-  const groups = [...hopPolicy["proxy-groups"], transit];
-  return {{...config, ...hopPolicy, mode: "rule", proxies, "proxy-groups": groups}};
+  if (!AIRPORT_URL.startsWith("http") || AIRPORT_URL.includes("替换为")) return config;
+  config["proxy-providers"] = {{
+    ...(config["proxy-providers"] || {{}}),
+    Airport: {{
+      type: "http",
+      url: AIRPORT_URL,
+      path: "./providers/{hop.name}-airport.yaml",
+      interval: 86400,
+      "health-check": {{ enable: true, url: "{ping}", interval: 300, lazy: true }},
+    }},
+  }};
+  const autoGroup = {{
+    name: "{auto}",
+    type: "url-test",
+    use: ["Airport"],
+    filter: FILTER,
+    url: "{ping}",
+    interval: 300,
+    tolerance: 30,
+    lazy: true,
+  }};
+  const groups = (config["proxy-groups"] || []).map(group =>
+    group.name === "{hop.transit}"
+      ? {{ ...group, proxies: ["{auto}", "DIRECT"], use: ["Airport"], filter: FILTER }}
+      : group
+  );
+  config["proxy-groups"] = [autoGroup, ...groups];
+  return config;
 }}
-"""
-    return source.encode()
+""".encode()
 
 
 def caddyfile(hop: Hop, state: State) -> str:
@@ -397,6 +563,10 @@ https://{hop.address}:{hop.subscription_port} {{
         }}
     }}
     root * {ROOT}/current/public
+    @ping path /ping
+    handle @ping {{
+        respond 204
+    }}
     @private path {paths}
     handle @private {{
         header Cache-Control "no-store"
@@ -414,9 +584,11 @@ https://{hop.address}:{hop.subscription_port} {{
 
 
 def firewall(hop: Hop) -> str:
-    ports = ", ".join(
-        str(port) for port in sorted({hop.ssh_port, 80, hop.vless_port, hop.subscription_port})
-    )
+    tcp_set = {hop.ssh_port, 80, hop.vless_port, hop.subscription_port}
+    if hop.anytls_port is not None:
+        tcp_set.add(hop.anytls_port)
+    tcp_ports = ", ".join(str(port) for port in sorted(tcp_set))
+    udp_rule = f"    udp dport {hop.hy2_port} accept\n" if hop.hy2_port is not None else ""
     return f"""destroy table inet vps_hop
 table inet vps_hop {{
   set ssh4 {{ type ipv4_addr; flags dynamic; timeout 10m; }}
@@ -429,8 +601,8 @@ table inet vps_hop {{
     meta l4proto {{ icmp, ipv6-icmp }} accept
     tcp dport {hop.ssh_port} ct state new add @ssh4 {{ ip saddr limit rate over 6/minute burst 6 packets }} drop
     tcp dport {hop.ssh_port} ct state new add @ssh6 {{ ip6 saddr limit rate over 6/minute burst 6 packets }} drop
-    tcp dport {{ {ports} }} accept
-  }}
+    tcp dport {{ {tcp_ports} }} accept
+{udp_rule}  }}
   chain forward {{
     type filter hook forward priority filter; policy drop;
   }}
@@ -451,12 +623,12 @@ def build(
     release["relay.json"] = (json.dumps(relay(hop, state), indent=2) + "\n").encode()
     release["Caddyfile"] = caddyfile(hop, state).encode()
     release["vps-hop.nft"] = firewall(hop).encode()
-    clients: dict[str, bytes] = {}
+    clients: dict[str, bytes] = {f"{hop.name}-airport-override.js": transit_override(hop)}
     urls: dict[str, dict[str, str]] = {}
     for device in hop.devices:
         token = state.devices[device.id].subscription
-        proxies = nodes(hop, state, device)
-        profile = mihomo(hop, device, proxies, catalog)
+        proxies, direct_names, exit_names = nodes(hop, state, device)
+        profile = mihomo(hop, device, proxies, direct_names, exit_names, catalog)
         base = f"public/s/{token}"
         release[f"{base}/mihomo.yaml"] = yaml.safe_dump(
             profile, sort_keys=False, allow_unicode=True
@@ -465,14 +637,15 @@ def build(
             {"proxies": proxies}, sort_keys=False, allow_unicode=True
         ).encode()
         release[f"{base}/shadowrocket"] = share_links(hop, state, proxies)
-        release[f"{base}/shadowrocket.conf"] = shadowrocket(hop, state, device, catalog)
+        release[f"{base}/shadowrocket.conf"] = shadowrocket(
+            hop, state, device, direct_names, exit_names, catalog
+        )
         urls[device.id] = {name: f"{hop.origin}/s/{token}/{name}" for name in SUBSCRIPTION_FILES}
-        if device.platform == "windows" and hop.transit_gateways:
-            clients[f"{device.id}-clash-verge-transit.js"] = transit_extension(hop, profile)
     clients["subscriptions.json"] = (json.dumps(urls, indent=2) + "\n").encode()
     manifest = {
         "hop": hop.name,
         "address": str(hop.address),
+        "needs_tls": hop.anytls_port is not None or hop.hy2_port is not None,
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(release.items())},
     }
     release["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
