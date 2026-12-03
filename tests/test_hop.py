@@ -68,6 +68,8 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         assert first_node["type"] == "anytls"
         assert first_node["dialer-proxy"] == "Alice-Transit"
         assert first_node["min-idle-session"] == min_idle
+        hy2_node = next(p for p in profile["proxies"] if p["name"] == f"{expected_first} · HY2")
+        assert "dialer-proxy" not in hy2_node
 
         links = base64.b64decode(release[f"public/s/{token}/shadowrocket"]).decode().splitlines()
         assert any(link.startswith("anytls://") for link in links)
@@ -78,5 +80,7 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
 
     override = clients["slc-airport-override.js"].decode()
     assert "https://198.51.100.10:61672/ping" in override
+    assert 'proxies: ["DIRECT"]' in override
+    assert '"expected-status": "204"' in override
     assert "Alice-Transit-Auto" in override
     assert "subscriptions.json" in clients

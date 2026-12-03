@@ -73,7 +73,9 @@ class Hop(Model):
     reality: Reality
     upstream: Upstream
     devices: tuple[HopDevice, ...] = Field(min_length=1)
-    transit_filter: str = "(?i)美国|US|洛杉矶|圣何塞|硅谷|西雅图|日本|JP|新加坡|SG|香港|HK"
+    transit_exclude: str = (
+        "(?i)剩余|流量|到期|官网|重置|套餐|过期|群|通知|客服|网址|订阅|expire|traffic|reset|info"
+    )
 
     @model_validator(mode="after")
     def distinct_ports(self):
@@ -290,7 +292,6 @@ def make_node(
             "up": "100 Mbps",
             "down": "300 Mbps",
             "skip-cert-verify": False,
-            "dialer-proxy": hop.transit,
         }
     return {
         "name": name,
@@ -503,9 +504,10 @@ def transit_override(hop: Hop) -> bytes:
     """Client-local Mihomo JS override (Clash Verge / FlClash) injecting an airport provider."""
     ping = f"{hop.origin}/ping"
     auto = f"{hop.transit}-Auto"
-    return f"""// 仅修改下面这一行即可切换机场；适用于 Clash Verge 与 FlClash 脚本覆写。
+    return f"""// 仅修改下面这一行即可切换机场；留空或未填时自动直连 {hop.label}。
+// 适用于 Clash Verge 与 FlClash 脚本覆写。
 const AIRPORT_URL = "https://替换为你的机场订阅链接";
-const FILTER = {json.dumps(hop.transit_filter, ensure_ascii=False)};
+const EXCLUDE = {json.dumps(hop.transit_exclude, ensure_ascii=False)};
 
 function main(config) {{
   if (!AIRPORT_URL.startsWith("http") || AIRPORT_URL.includes("替换为")) return config;
@@ -516,22 +518,38 @@ function main(config) {{
       url: AIRPORT_URL,
       path: "./providers/{hop.name}-airport.yaml",
       interval: 86400,
-      "health-check": {{ enable: true, url: "{ping}", interval: 300, lazy: true }},
+      proxy: "Updates",
+      "health-check": {{
+        enable: true,
+        url: "{ping}",
+        "expected-status": "204",
+        interval: 300,
+        lazy: false,
+      }},
     }},
   }};
+  // 把 DIRECT 一并纳入 url-test：自动选出到 {hop.label} 最快的机场节点；
+  // 机场全挂、订阅拉取失败或比直连更慢时自动回退 DIRECT。
   const autoGroup = {{
     name: "{auto}",
     type: "url-test",
+    proxies: ["DIRECT"],
     use: ["Airport"],
-    filter: FILTER,
+    "exclude-filter": EXCLUDE,
     url: "{ping}",
+    "expected-status": "204",
     interval: 300,
     tolerance: 30,
-    lazy: true,
+    lazy: false,
   }};
   const groups = (config["proxy-groups"] || []).map(group =>
     group.name === "{hop.transit}"
-      ? {{ ...group, proxies: ["{auto}", "DIRECT"], use: ["Airport"], filter: FILTER }}
+      ? {{
+          ...group,
+          proxies: ["{auto}", "DIRECT"],
+          use: ["Airport"],
+          "exclude-filter": EXCLUDE,
+        }}
       : group
   );
   config["proxy-groups"] = [autoGroup, ...groups];
