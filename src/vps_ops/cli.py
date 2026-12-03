@@ -10,7 +10,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.x509 import ExtensionNotFound
 from pydantic import ValidationError
 
-from . import openvpn, rescue, rules, shadowrocket
+from . import artifacts, hop, openvpn, rescue, rules, shadowrocket
 from .bundle import compile_bundle, dump_yaml, write_bundle
 from .clients import mihomo_profile, shadowrocket_subscription
 from .files import atomic_write
@@ -32,21 +32,21 @@ class Arguments(argparse.Namespace):
     openvpn: bool
     format: str
     output: Path
+    clients: Path | None
+    dir: Path
     rules: Path | None
     install_root: str
     mihomo_lock: Path | None
     shadowrocket_lock: Path | None
     lock: Path
     arch: str
+    kind: str
     cache: Path | None
     hysteria: bool
     spec: Path
     pki: Path
     authorized_key: Path
     host_key: Path
-    bundle: Path
-    rollback_seconds: int
-    root: Path
 
 
 def parser() -> argparse.ArgumentParser:
@@ -54,20 +54,20 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--workspace", type=Path, default=DEFAULT_WORKSPACE)
     root.add_argument("--vault-password-file", type=Path)
     commands = root.add_subparsers(dest="command", required=True)
+
     init = commands.add_parser("init")
     init.add_argument("--fleet", type=Path, required=True)
     init.add_argument("--certificate", type=Path, required=True)
     init.add_argument("--tls-key", type=Path, required=True)
     init.add_argument("--reality-key", type=Path, required=True)
+
     device = commands.add_parser("device").add_subparsers(dest="operation", required=True)
     add = device.add_parser("add")
     add.add_argument("id")
     add.add_argument("--platform", required=True, choices=["windows", "ios", "android"])
     add.add_argument("--openvpn", action="store_true")
-    enroll_openvpn = device.add_parser("openvpn")
-    enroll_openvpn.add_argument("id")
-    revoke = device.add_parser("revoke")
-    revoke.add_argument("id")
+    device.add_parser("openvpn").add_argument("id")
+    device.add_parser("revoke").add_argument("id")
     export = device.add_parser("export")
     export.add_argument("id")
     export.add_argument(
@@ -77,34 +77,47 @@ def parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--rules", type=Path)
+
     build = commands.add_parser("build")
     build.add_argument("--output", type=Path, required=True)
     build.add_argument("--install-root", default="/etc/vps-ops/current")
     build.add_argument("--rules", type=Path)
-    rule_refresh = commands.add_parser("rules").add_subparsers(dest="operation", required=True)
-    rule_refresh = rule_refresh.add_parser("refresh")
+
+    commands.add_parser("status")
+
+    hop_cmd = commands.add_parser("hop").add_subparsers(dest="operation", required=True)
+    hop_build = hop_cmd.add_parser("build")
+    hop_build.add_argument("--dir", type=Path, required=True)
+    hop_build.add_argument("--output", type=Path, required=True)
+    hop_build.add_argument("--clients", type=Path)
+    hop_build.add_argument("--rules", type=Path)
+
+    rule_refresh = (
+        commands.add_parser("rules")
+        .add_subparsers(dest="operation", required=True)
+        .add_parser("refresh")
+    )
     rule_refresh.add_argument("--mihomo-lock", type=Path)
     rule_refresh.add_argument("--shadowrocket-lock", type=Path)
     rule_refresh.add_argument("--output", type=Path, required=True)
-    commands.add_parser("status")
-    package = commands.add_parser("package-node")
-    package.add_argument("--output", type=Path, required=True)
+
+    commands.add_parser("package-node").add_argument("--output", type=Path, required=True)
+
     runtime = commands.add_parser("package-runtime")
     runtime.add_argument("--lock", type=Path, default=Path("artifacts.lock.yaml"))
     runtime.add_argument("--arch", choices=("amd64", "arm64"), required=True)
+    runtime.add_argument("--kind", choices=("edge", "hop"), default="edge")
     runtime.add_argument("--cache", type=Path)
     runtime.add_argument("--hysteria", action="store_true")
     runtime.add_argument("--output", type=Path, required=True)
-    rescue_build = commands.add_parser("rescue").add_subparsers(dest="operation", required=True)
-    rescue_build = rescue_build.add_parser("build")
+
+    rescue_build = (
+        commands.add_parser("rescue")
+        .add_subparsers(dest="operation", required=True)
+        .add_parser("build")
+    )
     for path in ("fleet", "spec", "pki", "authorized-key", "host-key", "output"):
         rescue_build.add_argument(f"--{path}", type=Path, required=True)
-    node_apply = commands.add_parser("apply")
-    node_apply.add_argument("--bundle", type=Path, required=True)
-    node_apply.add_argument("--rollback-seconds", type=int, default=300)
-    node_apply.add_argument("--root", type=Path, default=Path("/etc/vps-ops"))
-    for name in ("confirm", "rollback", "hy2-auth", "prepare-network"):
-        commands.add_parser(name).add_argument("--root", type=Path, default=Path("/etc/vps-ops"))
     return root
 
 
@@ -120,29 +133,26 @@ def run(args: Arguments) -> None:
         )
         write_bundle(args.output, payload)
         return
+    if args.command == "hop":
+        spec, state = hop.load(args.dir)
+        release, client_files = hop.build(spec, state, args.rules)
+        write_bundle(args.output, release)
+        target = args.clients or args.dir
+        for name, content in client_files.items():
+            atomic_write(target / name, content)
+        return
     if args.command == "package-node":
         from .node_package import build_node
 
         build_node(args.output)
         return
     if args.command == "package-runtime":
-        from .artifacts import package
-
-        write_bundle(args.output, package(args.lock, args.arch, args.cache, args.hysteria))
-        return
-    if args.command in {"apply", "confirm", "rollback", "hy2-auth", "prepare-network"}:
-        from . import deployment, hy2_auth
-
-        if args.command == "apply":
-            print(deployment.apply(args.bundle, args.root, args.rollback_seconds))
-        elif args.command == "confirm":
-            deployment.confirm(args.root)
-        elif args.command == "rollback":
-            deployment.rollback(args.root)
-        elif args.command == "prepare-network":
-            deployment.prepare_network(args.root.resolve())
-        else:
-            hy2_auth.serve(args.root)
+        names = (
+            artifacts.HOP
+            if args.kind == "hop"
+            else ((*artifacts.EDGE, "hysteria") if args.hysteria else artifacts.EDGE)
+        )
+        write_bundle(args.output, artifacts.package(args.lock, args.arch, args.cache, names))
         return
     if args.vault_password_file is None:
         raise ValueError("--vault-password-file is required")
@@ -195,7 +205,6 @@ def run(args: Arguments) -> None:
                     "ipv6_egress": fleet.ipv6,
                     "hy2_variant": fleet.hy2_variant,
                     "openvpn_enabled": fleet.openvpn is not None,
-                    "tcp_egress": sorted(fleet.tcp_egress),
                     "desired_devices": [
                         {
                             "id": d.id,

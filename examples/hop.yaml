@@ -1,0 +1,22 @@
+name: slc
+label: Alice
+address: 198.51.100.10
+ssh_port: 22
+vless_port: 443
+subscription_port: 61672
+reality:
+  sni: www.cloudflare.com
+  address: 104.16.124.96
+upstream:
+  server: isp.example.net
+  username: REPLACE_ME
+  password: REPLACE_ME
+  exits:
+    - { name: EXIT-US-1, port: 10001, udp: true }
+    - { name: EXIT-US-2, port: 10002, udp: true }
+    - { name: EXIT-US-3, port: 10003, udp: false }
+devices:
+  - { id: windows, platform: windows }
+  - { id: iphone, platform: ios }
+  - { id: android, platform: android }
+transit_gateways: []

@@ -41,7 +41,8 @@ def atomic_write(path: Path, content: bytes, mode: int = 0o600) -> None:
     temporary = Path(name)
     try:
         with os.fdopen(fd, "wb") as stream:
-            os.fchmod(stream.fileno(), mode)
+            if os.name == "posix":
+                os.fchmod(stream.fileno(), mode)
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())

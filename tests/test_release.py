@@ -5,9 +5,10 @@ import json
 import pytest
 import yaml
 
+from vps_ops.appearance import APPEARANCES, IOS, LINUX, WINDOWS
 from vps_ops.bundle import compile_bundle, write_bundle
 from vps_ops.clients import mihomo_profile
-from vps_ops.fleet import Fleet, Material, Registry, allocate_port, new_device
+from vps_ops.fleet import Fleet, Material, Registry, allocate_ports, new_device
 from vps_ops.manifest import load_bundle
 from vps_ops.panel import merge_template
 from vps_ops.rules import bundled, local_catalog
@@ -36,8 +37,9 @@ def test_release_switch_and_device_revocation(tmp_path):
             },
         }
     )
-    active = new_device("active", "windows", 62545, 25000)
-    revoked = new_device("revoked", "ios", 62546, 25001).model_copy(update={"revoked": True})
+    active = new_device("active", "windows", spec.service_ports, 25000)
+    used = spec.service_ports | {e.socks_port for e in active.egress.values()}
+    revoked = new_device("revoked", "ios", used, 25001).model_copy(update={"revoked": True})
     registry = Registry.model_validate(
         {"reality_private_key": "b" * 43, "devices": (active, revoked)}
     )
@@ -48,9 +50,14 @@ def test_release_switch_and_device_revocation(tmp_path):
     output = compile_bundle(spec, registry, material, "/etc/vps-ops/current")
     bundle = tmp_path / "release"
     write_bundle(bundle, output)
-    assert load_bundle(bundle)[1]["revoked_marks"] == [25001]
+    expected_revoked = sorted(
+        {revoked.mark, *(revoked.egress_mark(a) for a in APPEARANCES.values())}
+    )
+    assert load_bundle(bundle)[1]["revoked_marks"] == expected_revoked
     assert revoked.subscription.get_secret_value() not in str(output.keys())
-    assert f"IN-USER,{active.id},{active.tag}" in yaml.safe_load(output["mihomo.yaml"])["rules"]
+    server_rules = yaml.safe_load(output["mihomo.yaml"])["rules"]
+    for appearance in (WINDOWS, LINUX, IOS):
+        assert f"IN-USER,{active.user(appearance)},{active.egress_tag(appearance)}" in server_rules
     assert "IN-USER,revoked" not in output["mihomo.yaml"].decode()
 
     official = spec.model_copy(update={"hy2_variant": "official", "hy2_local_auth": 62850})
@@ -144,8 +151,19 @@ def test_release_switch_and_device_revocation(tmp_path):
     assert by_name["JMComic"][:2] == ["DIRECT", "Proxy"]
     assert by_name["Education"][:2] == ["Proxy", "DIRECT"]
     assert by_name["Domestic-Life"][:2] == ["Proxy", "DIRECT"]
-    for group in ("Campus", "Proxy", "Auto", "DNS", "Updates", "Realtime-UDP", "Video"):
+    for group in (
+        "Campus",
+        "Proxy",
+        "VPS · Windows",
+        "VPS · Linux",
+        "VPS · iOS",
+        "DNS",
+        "Updates",
+        "Realtime-UDP",
+        "Video",
+    ):
         assert "UK-ISP" not in by_name[group]
+    assert by_name["Proxy"][:3] == ["VPS · Windows", "VPS · Linux", "VPS · iOS"]
     (isp,) = (n for n in optional["proxies"] if n["type"] == "socks5")
     assert isp["dialer-proxy"] == "Proxy" and isp["udp"] is False
     assert optional["dns"]["nameserver-policy"] == {"+.portal.example.edu": "system"}
@@ -170,7 +188,8 @@ def test_release_switch_and_device_revocation(tmp_path):
     assert "198.51.100.8" not in native_extra
     assert "IP-CIDR,::/0,REJECT,no-resolve" in native_extra
     assert json.loads(replacement["hy2-auth.json"]) == {
-        active.hy2_password.get_secret_value(): active.id
+        egress.hy2_password.get_secret_value(): active.user(appearance)
+        for appearance, egress in active.appearances()
     }
 
     (bundle / "server.nft").write_bytes(b"invalid")
@@ -200,7 +219,9 @@ def test_panel_scope_preserves_api_and_guards_only_owned_listeners():
     assert merge_template(merged, managed) == merged
 
 
-def test_port_allocation_rejects_exhausted_safe_range():
-    assert allocate_port(set(), (1, 65533)) == 65534
-    with pytest.raises(ValueError, match="no free high port"):
-        allocate_port({65534}, (1, 65533))
+def test_port_allocation_avoids_used_and_ephemeral_ports():
+    used = set(range(61000, 65532))
+    allocated = allocate_ports(used, 3)
+    assert sorted(allocated) == [65532, 65533, 65534]
+    with pytest.raises(ValueError):
+        allocate_ports(used | {65532}, 3)

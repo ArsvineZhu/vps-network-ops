@@ -1,10 +1,9 @@
-"""Shared routing policy for the Alice Mihomo and Shadowrocket subscriptions."""
+"""Client routing policy for relay hops with a direct exit and fixed commercial exits."""
 
 from collections.abc import Iterator, Mapping, Sequence
 
 from .routing import CAMPUS_PROBES, LOCAL_APP_GROUPS, service_rules
 
-VPS = "Alice-Direct"
 ISP = "ISP"
 CAMPUS_SUFFIXES = ("edu.cn", "lan", "local")
 
@@ -243,23 +242,23 @@ def domain_rules() -> Iterator[str]:
                 yield f"DOMAIN-SUFFIX,{domain},{group}"
 
 
-def selectors(names: Sequence[str], exits: Sequence[str]) -> dict[str, list[str]]:
+def selectors(names: Sequence[str], vps: str, exits: Sequence[str]) -> dict[str, list[str]]:
     groups = {
-        "Proxy": [VPS, "DIRECT", ISP, "REJECT"],
+        "Proxy": [vps, "DIRECT", ISP, "REJECT"],
         ISP: [*exits, "REJECT"],
-        "DNS": [VPS, ISP, "REJECT"],
-        "Updates": [VPS, "REJECT"],
+        "DNS": [vps, ISP, "REJECT"],
+        "Updates": [vps, "REJECT"],
     }
     for name in names:
         if name in groups:
             continue
         available = [] if name in WITHOUT_ISP else [ISP]
         if name in LOCAL_DEFAULTS:
-            groups[name] = ["DIRECT", VPS, *available, "REJECT"]
+            groups[name] = ["DIRECT", vps, *available, "REJECT"]
         elif name in ISP_DEFAULTS:
-            groups[name] = [ISP, VPS, "DIRECT", "REJECT"]
+            groups[name] = [ISP, vps, "DIRECT", "REJECT"]
         elif name == "Ads":
-            groups[name] = ["REJECT", "DIRECT", VPS, ISP]
+            groups[name] = ["REJECT", "DIRECT", vps, ISP]
         else:
-            groups[name] = [VPS, "DIRECT", *available, "REJECT"]
+            groups[name] = [vps, "DIRECT", *available, "REJECT"]
     return groups

@@ -1,4 +1,3 @@
-platform: ubuntu-24.04
 components:
   gost:
     version: 3.3.3
@@ -43,6 +42,16 @@ components:
       arm64:
         url: https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-arm64-v8a.zip
         sha256: d1304946c486d98e6b886e9b931eaaaebb23835b30e217638037b7f2721d4e9c
+  sing-box:
+    version: 1.14.7
+    checksum_source: https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.14.7
+    artifacts:
+      amd64:
+        url: https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64.tar.gz
+        sha256: f75e976ec0159c7d4734708d66247303a3f5c923614aa37c5764bfd82e57b97a
+      arm64:
+        url: https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-arm64.tar.gz
+        sha256: 281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a
   caddy:
     version: 2.11.9
     checksum_source: https://api.github.com/repos/caddyserver/caddy/releases/tags/v2.11.9

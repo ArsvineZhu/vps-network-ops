@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from .clients import endpoints
+from .clients import endpoints, group_name
 from .fleet import Device, Fleet
 from .routing import (
     ACCOUNT_EXIT,
@@ -67,9 +67,13 @@ GROUPS = {
 
 def profile(fleet: Fleet, device: Device, lock: Mapping[str, RuleSource]) -> bytes:
     entries = list(endpoints(fleet, device))
-    names = ",".join(node["name"] for _, node in entries)
+    own = device.appearances()[0][0]
+    members: dict[str, list[str]] = {}
+    for _, appearance, node in entries:
+        members.setdefault(group_name(appearance), []).append(node["name"])
+    names = ",".join(members)
     realtime = ",".join(
-        [*(node["name"] for entry, node in entries if entry == "hy2"), "Proxy", "REJECT"]
+        [*(node["name"] for e, a, node in entries if e == "hy2" and a is own), "Proxy", "REJECT"]
     )
     primary = fleet.dns[0]
     others = ",".join(fleet.dns[1:])
@@ -100,6 +104,7 @@ def profile(fleet: Fleet, device: Device, lock: Mapping[str, RuleSource]) -> byt
         ),
         "",
         "[Proxy Group]",
+        *(f"{name} = select,{','.join(nodes)}" for name, nodes in members.items()),
         f"Proxy = select,{names},REJECT",
         f"{ACCOUNT_EXIT} = select,Proxy,{ISP_NODE + ',' if fleet.isp_exit else ''}REJECT",
         "Campus = select,DIRECT,Proxy,REJECT",

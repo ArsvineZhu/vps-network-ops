@@ -8,11 +8,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
+from uuid import UUID
 
 import yaml
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from pydantic import BaseModel, SecretStr
 
 from . import openvpn
 from .files import atomic_write, workspace_lock
@@ -22,9 +24,7 @@ from .fleet import (
     Material,
     Registry,
     VPNAuthority,
-    VPNCredentials,
     VPNDeviceCredentials,
-    allocate_port,
     new_device,
 )
 
@@ -68,41 +68,25 @@ def vault(args: list[str], password_file: Path, data: bytes | None = None) -> by
     return job.stdout
 
 
+def reveal(value: object) -> object:
+    """JSON form of a registry value with secrets written out for the Vault."""
+    if isinstance(value, SecretStr):
+        return value.get_secret_value()
+    if isinstance(value, BaseModel):
+        return {name: reveal(getattr(value, name)) for name in type(value).model_fields}
+    if isinstance(value, dict):
+        return {str(key): reveal(item) for key, item in cast("dict[object, object]", value).items()}
+    if isinstance(value, frozenset):
+        return sorted(str(item) for item in cast("frozenset[object]", value))
+    if isinstance(value, tuple | list):
+        return [reveal(item) for item in cast("list[object]", value)]
+    if isinstance(value, UUID):
+        return str(value)
+    return value
+
+
 def registry_bytes(registry: Registry) -> bytes:
-    data = {
-        "reality_private_key": registry.reality_private_key.get_secret_value(),
-        "devices": [
-            cast("dict[str, object]", device.model_dump(mode="json"))
-            | {
-                "hy2_password": device.hy2_password.get_secret_value(),
-                "socks_password": device.socks_password.get_secret_value(),
-                "subscription": device.subscription.get_secret_value(),
-                "openvpn": credential_data(device.openvpn) if device.openvpn else None,
-            }
-            for device in registry.devices
-        ],
-        "openvpn": authority_data(registry.openvpn) if registry.openvpn else None,
-    }
-    return (json.dumps(data, indent=2) + "\n").encode()
-
-
-def credential_data(credential: VPNCredentials) -> dict[str, object]:
-    result: dict[str, object] = {
-        "certificate": credential.certificate,
-        "key": credential.key.get_secret_value(),
-        "control_key": credential.control_key.get_secret_value(),
-    }
-    if isinstance(credential, VPNDeviceCredentials):
-        result["host"] = credential.host
-    return result
-
-
-def authority_data(authority: VPNAuthority) -> dict[str, object]:
-    return {
-        "certificate": authority.certificate,
-        "key": authority.key.get_secret_value(),
-        "server": credential_data(authority.server),
-    }
+    return (json.dumps(reveal(registry), indent=2) + "\n").encode()
 
 
 def provision_openvpn(
@@ -176,10 +160,13 @@ class Workspace:
             fleet, registry = self.load()
             if any(device.id == device_id for device in registry.devices):
                 raise ValueError("device ID is already enrolled")
-            used = fleet.service_ports
-            used.update(device.socks_port for device in registry.devices)
+            used = fleet.service_ports | {
+                egress.socks_port
+                for device in registry.devices
+                for egress in device.egress.values()
+            }
             mark = max((device.mark for device in registry.devices), default=2047) + 1
-            device = new_device(device_id, platform, allocate_port(used, (32768, 60999)), mark)
+            device = new_device(device_id, platform, used, mark)
             authority = registry.openvpn
             if packet_vpn:
                 authority, device = provision_openvpn(fleet, registry, device)

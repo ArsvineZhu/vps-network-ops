@@ -19,16 +19,14 @@ import yaml
 from acceptance import await_ready, ns, run, start, topology
 from probes import expect, header
 
+from vps_ops.appearance import APPEARANCES, LINUX, WINDOWS, Appearance, checksum
 from vps_ops.bundle import compile_bundle, write_bundle
 from vps_ops.fleet import Device, Fleet, Material, Registry, new_device
 from vps_ops.node_package import build_node
-from vps_ops.syn import checksum
 
 TARGET = "10.231.59.2"
 PORT = 51286
 ETHERNET_MSS = 1460
-WINDOW = 28000
-TTL = 97
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path(__file__).resolve()
 PYTHON = sys.executable
@@ -122,26 +120,12 @@ def wait_for(
     raise RuntimeError(f"timed out waiting for {state}; inspect the isolation logs")
 
 
-def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
+def verify(xray: Path, folder: Path) -> None:
     raw = yaml.safe_load((ROOT / "examples/ipv4-only.yaml").read_text())
     raw["address"] = "10.231.59.1"
-    shaped_policy: dict[str, object] = {
-        "window_clamp": 4_194_240,
-        "ttl": TTL,
-        "syn_window": WINDOW,
-        "drop_timestamp": True,
-        "options": ["mss", "nop", "ws", "nop", "nop", "sack"],
-    }
-    if max_segment is not None:
-        shaped_policy["max_segment"] = max_segment
-    raw["tcp_egress"] = {"shaped": shaped_policy}
-    expected_mss = min(max_segment, ETHERNET_MSS) if max_segment is not None else ETHERNET_MSS
     fleet = Fleet.model_validate(raw)
-    shaped = new_device("shaped", "windows", 62642, 24981)
-    native = new_device("native", "windows", 62643, 24982)
-    registry = Registry.model_validate(
-        {"reality_private_key": "A" * 43, "devices": [shaped, native]}
-    )
+    device = new_device("lab", "windows", fleet.service_ports, 24981)
+    registry = Registry.model_validate({"reality_private_key": "A" * 43, "devices": [device]})
     cert, key = folder / "tls.pem", folder / "tls.key"
     run(
         "openssl",
@@ -172,13 +156,14 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
     proxy, target = f"vep{token}", f"vet{token}"
     pcap, receiver = folder / "syns.hex", folder / "receiver.log"
 
-    def request(device: Device, *, keep_open: bool = False) -> list[str]:
-        auth = f"{device.id}:{device.socks_password.get_secret_value()}"
+    def request(dev: Device, appearance: Appearance, *, keep_open: bool = False) -> list[str]:
+        egress = dev.egress[appearance.name]
+        auth = f"{dev.user(appearance)}:{egress.socks_password.get_secret_value()}"
         return [
             PYTHON,
             str(SCRIPT),
             "dial",
-            str(device.socks_port),
+            str(egress.socks_port),
             auth,
             str(folder),
             str(int(keep_open)),
@@ -188,7 +173,8 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
         topology(stack, proxy, target)
         for namespace in (proxy, target):
             ns(namespace, "tc", "qdisc", "add", "dev", "wire", "root", "netem", "delay", "10ms")
-        ns(proxy, "sysctl", "-q", "-w", "net.ipv4.tcp_rmem=4096 524288 16777216")
+        ns(proxy, "ip", "route", "replace", "default", "via", TARGET, "dev", "wire")
+        ns(proxy, PYTHON, node, "hop", "network")
         ns(proxy, "nft", "-f", release / "server.nft")
         probe = start(stack, target, [PYTHON, SCRIPT, "receive", folder], receiver)
         await_ready(target, PORT, probe)
@@ -197,9 +183,9 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
         xray_process = start(
             stack, proxy, [xray, "run", "-config", release / "xray.json"], folder / "xray.log"
         )
-        for device in (native, shaped):
-            await_ready(proxy, device.socks_port, xray_process)
-        ns(proxy, *request(native))
+        for egress in device.egress.values():
+            await_ready(proxy, egress.socks_port, xray_process)
+        ns(proxy, *request(device, LINUX))
         (baseline,) = syns(pcap)
         assert baseline[8] == 64 and baseline[40:44] == struct.pack("!BBH", 2, 4, ETHERNET_MSS)
 
@@ -210,7 +196,7 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
             queue = start(
                 stack,
                 proxy,
-                [PYTHON, node, "syn-egress", "--root", folder],
+                [PYTHON, node, "syn"],
                 folder / "queue.log",
                 os.environ | {"NOTIFY_SOCKET": str(notify)},
             )
@@ -247,7 +233,9 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
             "syn",
             "drop",
         )
-        session = start(stack, proxy, request(shaped, keep_open=True), folder / "session.log")
+        session = start(
+            stack, proxy, request(device, WINDOWS, keep_open=True), folder / "session.log"
+        )
         for _ in range(60):
             if len(syns(pcap)) > 1:
                 break
@@ -259,13 +247,16 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
         captured = syns(pcap)[1:]
         assert len(captured) >= 2
         syn = captured[0]
-        assert struct.unpack_from("!H", syn, 34)[0] == WINDOW
+        assert struct.unpack_from("!H", syn, 34)[0] == WINDOWS.syn_window
         assert (
             syn[40:]
-            == struct.pack("!BBH", 2, 4, expected_mss) + b"\x01\x03\x03\x06\x01\x01\x04\x02"
+            == struct.pack("!BBH", 2, 4, ETHERNET_MSS)
+            + b"\x01\x03\x03"
+            + bytes([WINDOWS.window_scale])
+            + b"\x01\x01\x04\x02"
         )
         for packet in captured:
-            assert packet[8] == TTL and checksum(packet[:20]) == 0
+            assert packet[8] == WINDOWS.ttl and checksum(packet[:20]) == 0
             assert packet[20:] == syn[20:]
             pseudo = packet[12:20] + struct.pack("!BBH", 0, 6, len(packet) - 20)
             assert checksum(pseudo + packet[20:]) == 0
@@ -274,19 +265,20 @@ def verify(xray: Path, folder: Path, max_segment: int | None) -> None:
         assert queue.wait(5) == 0
         (folder / "stopped").touch()
         assert session.wait(10) == 0, (folder / "session.log").read_text()
-        assert ns(proxy, *request(shaped), check=False).returncode
+        assert ns(proxy, *request(device, WINDOWS), check=False).returncode
         assert syns(pcap)[1:] == captured
-        ns(proxy, *request(native))
+        ns(proxy, *request(device, LINUX))
         assert len(syns(pcap)) == len(captured) + 2
         native_first, native_sustained, shaped_first, shaped_sustained, _, _ = [
             json.loads(line) for line in receiver.read_text().splitlines()
         ]
-        assert shaped_first["timestamps"] == 0 and shaped_first["send_mss"] == expected_mss
+        assert shaped_first["timestamps"] == 0 and shaped_first["send_mss"] == ETHERNET_MSS
         assert native_first["timestamps"] == 1
         assert min(native_sustained["min_rtt_us"], shaped_sustained["min_rtt_us"]) >= 16000
         print(
             json.dumps(
                 {
+                    "appearances": sorted(APPEARANCES),
                     "native_syn": baseline.hex(),
                     "shaped_syn": syn.hex(),
                     "shaped_syn_copies": len(captured),
@@ -313,12 +305,11 @@ def main() -> None:
             parser = argparse.ArgumentParser(description=__doc__)
             parser.add_argument("--xray", type=Path, required=True)
             parser.add_argument("--output", type=Path, required=True)
-            parser.add_argument("--max-segment", type=int, help="exercise an explicit TCP MSS cap")
             args = parser.parse_args()
             args.output.mkdir(mode=0o700, parents=True, exist_ok=True)
             folder = Path(tempfile.mkdtemp(prefix="tcp-egress-", dir=args.output))
             print(f"TCP egress artifacts in {folder}", flush=True)
-            verify(args.xray.resolve(), folder, args.max_segment)
+            verify(args.xray.resolve(), folder)
 
 
 if __name__ == "__main__":

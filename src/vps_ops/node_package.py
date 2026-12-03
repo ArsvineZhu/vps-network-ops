@@ -7,14 +7,15 @@ from pathlib import Path
 
 MODULES = (
     "__init__",
+    "appearance",
     "files",
     "deployment",
+    "hop_node",
     "manifest",
     "panel",
     "hy2_auth",
     "node_cli",
     "runtime",
-    "syn",
 )
 
 

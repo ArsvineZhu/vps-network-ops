@@ -118,7 +118,7 @@ def make_assets(path, address=ENTRY, install_root=None, add_reality_target=True,
             },
         }
     )
-    device = new_device("lab-device", "windows", 62642, 24981)
+    device = new_device("lab-device", "windows", fleet.service_ports, 24981)
     registry = Registry.model_validate(
         {
             "reality_private_key": as_key(private.private_bytes_raw()),
@@ -269,7 +269,8 @@ def run_scenario(args, folder):
                 [args.xray, "run", "-config", release / "xray.json"],
                 folder / "xray.log",
             )
-        await_ready(server, device.socks_port, process)
+        for egress in device.egress.values():
+            await_ready(server, egress.socks_port, process)
         q = start(
             stack,
             server,

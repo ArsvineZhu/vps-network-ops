@@ -8,7 +8,8 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode
 
-from .fleet import Device, Entry, Fleet
+from .appearance import Appearance
+from .fleet import Device, Egress, Entry, Fleet
 from .routing import (
     ACCOUNT_EXIT,
     APP_GROUPS,
@@ -159,56 +160,64 @@ RULE_GROUPS = {
 }
 
 
-def endpoints(fleet: Fleet, device: Device) -> Iterator[tuple[Entry, Endpoint]]:
+def group_name(appearance: Appearance) -> str:
+    return f"VPS · {appearance.label}"
+
+
+def endpoints(fleet: Fleet, device: Device) -> Iterator[tuple[Entry, Appearance, Endpoint]]:
+    """Entry nodes for every appearance, the device's own stack first."""
     server = str(fleet.address)
     entry_ports: tuple[tuple[Entry, tuple[int, ...]], ...] = (
         ("hy2", fleet.ports.hy2),
         ("raw", fleet.ports.raw),
         ("xhttp", fleet.ports.xhttp),
     )
-    for entry, ports in entry_ports:
-        if entry not in device.entries:
-            continue
-        for index, port in enumerate(ports, 1):
-            name = f"{entry.upper()}-{index}"
-            common: ProxyEndpoint = {"name": name, "server": server, "port": port, "udp": True}
-            node: Endpoint
-            if entry == "hy2":
-                node = {
-                    **common,
-                    "type": "hysteria2",
-                    "password": device.hy2_password.get_secret_value(),
-                    "sni": fleet.domain,
-                    "alpn": ["h3"],
-                }
-            elif entry == "raw":
-                node = {
-                    **common,
-                    "type": "vless",
-                    "uuid": str(device.raw_uuid),
-                    "tls": True,
-                    "flow": VISION_FLOW,
-                    "packet-encoding": "xudp",
-                    "servername": fleet.reality.sni,
-                    "client-fingerprint": "chrome",
-                    "reality-opts": {
-                        "public-key": fleet.reality.public_key,
-                        "short-id": fleet.reality.short_id,
-                    },
-                }
-            else:
-                node = {
-                    **common,
-                    "type": "vless",
-                    "uuid": str(device.xhttp_uuid),
-                    "tls": True,
-                    "packet-encoding": "xudp",
-                    "servername": fleet.domain,
-                    "network": "xhttp",
-                    "alpn": ["h2"],
-                    "xhttp-opts": {"path": XRAY_PATH, "host": fleet.domain, "mode": "stream-up"},
-                }
-            yield entry, node
+    for appearance, egress in device.appearances():
+        for entry, ports in entry_ports:
+            if entry in device.entries:
+                for index, port in enumerate(ports, 1):
+                    name = f"{entry.upper()}-{index} · {appearance.label}"
+                    yield entry, appearance, endpoint(fleet, entry, egress, name, server, port)
+
+
+def endpoint(
+    fleet: Fleet, entry: Entry, egress: Egress, name: str, server: str, port: int
+) -> Endpoint:
+    common: ProxyEndpoint = {"name": name, "server": server, "port": port, "udp": True}
+    if entry == "hy2":
+        return {
+            **common,
+            "type": "hysteria2",
+            "password": egress.hy2_password.get_secret_value(),
+            "sni": fleet.domain,
+            "alpn": ["h3"],
+        }
+    if entry == "raw":
+        return {
+            **common,
+            "type": "vless",
+            "uuid": str(egress.raw_uuid),
+            "tls": True,
+            "flow": VISION_FLOW,
+            "packet-encoding": "xudp",
+            "servername": fleet.reality.sni,
+            "client-fingerprint": "chrome",
+            "reality-opts": {
+                "public-key": fleet.reality.public_key,
+                "short-id": fleet.reality.short_id,
+            },
+        }
+    return {
+        **common,
+        "type": "vless",
+        "uuid": str(egress.xhttp_uuid),
+        "tls": True,
+        "packet-encoding": "xudp",
+        "servername": fleet.domain,
+        "network": "xhttp",
+        "alpn": ["h2"],
+        "xhttp-opts": {"path": XRAY_PATH, "host": fleet.domain, "mode": "stream-up"},
+    }
 
 
 def mihomo_profile(
@@ -217,38 +226,48 @@ def mihomo_profile(
     catalog: Mapping[str, MihomoRuleSource],
     ca: str | None = None,
 ) -> MihomoProfile:
-    by_entry: dict[Entry, list[str]] = defaultdict(list)
+    by_appearance: dict[str, list[str]] = defaultdict(list)
     nodes: list[Endpoint | SocksEndpoint] = []
-    for entry, node in endpoints(fleet, device):
-        by_entry[entry].append(node["name"])
+    realtime: list[str] = []
+    for entry, appearance, node in endpoints(fleet, device):
+        by_appearance[group_name(appearance)].append(node["name"])
+        if entry == "hy2" and appearance is device.appearances()[0][0]:
+            realtime.append(node["name"])
         if ca and entry in {"hy2", "xhttp"}:
             node["certificate"] = ca
         nodes.append(node)
-    ordered = [node["name"] for node in nodes]
-    if not ordered:
-        raise ValueError("device has no deployable entries")
+    vps = list(by_appearance)
     groups: list[ProfileFields] = [
         {
-            "name": "Auto",
+            "name": name,
             "type": "fallback",
-            "proxies": ordered,
+            "proxies": members,
             "url": fleet.health_url,
             "interval": 120,
             "lazy": True,
-        },
-        {"name": "Proxy", "type": "select", "proxies": ["Auto", *ordered, "REJECT"]},
-        {
-            "name": ACCOUNT_EXIT,
-            "type": "select",
-            "proxies": ["Proxy", *([ISP_NODE] if fleet.isp_exit else []), "REJECT"],
-        },
-        {"name": "Campus", "type": "select", "proxies": ["DIRECT", "Proxy", "REJECT"]},
-        {
-            "name": "Realtime-UDP",
-            "type": "select",
-            "proxies": [*by_entry.get("hy2", []), "Auto", "REJECT"],
-        },
+        }
+        for name, members in by_appearance.items()
     ]
+    groups.extend(
+        [
+            {
+                "name": "Proxy",
+                "type": "select",
+                "proxies": [*vps, *(n["name"] for n in nodes), "REJECT"],
+            },
+            {
+                "name": ACCOUNT_EXIT,
+                "type": "select",
+                "proxies": ["Proxy", *([ISP_NODE] if fleet.isp_exit else []), "REJECT"],
+            },
+            {"name": "Campus", "type": "select", "proxies": ["DIRECT", "Proxy", "REJECT"]},
+            {
+                "name": "Realtime-UDP",
+                "type": "select",
+                "proxies": [*realtime, vps[0], "REJECT"],
+            },
+        ]
+    )
     policy_groups = (
         "Downloads",
         "DNS",
@@ -258,7 +277,7 @@ def mihomo_profile(
         *(g for g in RULE_GROUPS if g != "Proxy"),
     )
     for name in policy_groups:
-        choices = ["REJECT", "Proxy"] if name == "Ads" else ["Proxy", "Auto", *ordered, "REJECT"]
+        choices = ["REJECT", "Proxy"] if name == "Ads" else ["Proxy", *vps, "REJECT"]
         if name == "JMComic":
             choices.insert(0, "DIRECT")
         elif name in LOCAL_APP_GROUPS:
@@ -369,7 +388,7 @@ def mihomo_profile(
 
 
 def share_links(fleet: Fleet, device: Device) -> Iterator[str]:
-    for entry, node in endpoints(fleet, device):
+    for entry, _, node in endpoints(fleet, device):
         server = f"{node['server']}:{node['port']}"
         name = quote(node["name"])
         if node["type"] == "hysteria2":
