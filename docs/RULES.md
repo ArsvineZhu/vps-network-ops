@@ -13,7 +13,7 @@ VPS-OPS 为 Mihomo 和小火箭共享服务域名、登录、支付及校园策�
 | `Domestic-Apps`                | 微信、抖音、小红书、百度、网易云音乐、京东、阿里系、美团、腾讯视频的维护列表              |
 | `Domestic`                     | 其余大陆域名及地理地址底表                                                                |
 | `Social`、`Shopping`、`Crypto` | 社交、购物与加密资产服务，各自可选出口                                                    |
-| `Campus`                       | 系统联网探针及登记的校园域名，初始为 Proxy，可手选 DIRECT                                 |
+| `Campus`                       | 系统联网探针及登记的校园域名，默认 DIRECT，可手选 Proxy                                 |
 | `Proxy`、`Realtime-UDP`        | 未归类流量及未提前分类的 UDP/443，走 VPS 业务入口                                         |
 
 登录、验证和支付主机先于通用站点规则。普通规则模式的未知流量走 Proxy。手动把高价值组切到其他出口以后，未知域名仍由 Proxy 处理。需要让整个浏览器会话连同未知依赖都固定到一个出口时，用客户端全局模式选定该出口，完成后回到配置分流。Mihomo 使用「全局」模式，小火箭使用「全局路由 → 代理」。同一会话中保持出口固定，账号验证结果仍由服务方决定。
@@ -50,7 +50,13 @@ domain_overrides:
 
 ## 校园网络
 
-在私有 `fleet.yaml` 配置已知校园域名。在客户端的 Campus 组手选 DIRECT 完成门户认证。特殊域名进入真实地址过滤；校园网只通过系统 DNS 提供门户记录时，按需启用 `campus_use_system_dns`，系统 DNS 策略只应用到登记域名及其子域。认证结束后可把 Campus 切回 Proxy。
+在私有 `fleet.yaml` 配置已知校园域名。Campus 默认使用 DIRECT 完成门户认证。校园域名使用真实 IP。门户记录仅由校园网 DNS 提供时，启用 `campus_use_system_dns`，让登记域名及其子域由系统 DNS 解析。
+
+## Alice 订阅
+
+Alice 的 Mihomo 和 Shadowrocket 完整订阅使用同一套分组。`DIRECT` 是设备本地网络，`Alice-Direct` 是 Alice VPS 出口，`ISP` 内手动选择一个固定 Decodo 出口。OpenAI、Claude、Google 搜索与登录、Gemini、Cursor、Perplexity 和 OpenRouter 默认使用 `ISP`，各组可单独选择。Google 搜索、登录和 Gemini 共享 `Google` 组。使用外部账号登录时，登录域名按身份提供方的规则处理。
+
+`Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、`.lan` 与 `.local` 默认直连并使用系统 DNS。普通公共 DNS 默认通过 Alice。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
 
 ```yaml
 campus_domains: [portal.example.edu]

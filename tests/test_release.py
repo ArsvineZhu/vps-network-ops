@@ -162,7 +162,8 @@ def test_release_switch_and_device_revocation(tmp_path):
     native_extra = shadowrocket_profile(custom, active, sources.shadowrocket).decode()
     assert "Account-Exit = select,Proxy,UK-ISP,REJECT" in native_extra
     assert "Verification = select,Account-Exit,UK-ISP," in native_extra
-    assert "Campus = select,Proxy,DIRECT,REJECT" in native_extra
+    assert by_name["Campus"][0] == "DIRECT"
+    assert "Campus = select,DIRECT,Proxy,REJECT" in native_extra
     assert "JMComic = select,DIRECT,Proxy," in native_extra
     assert "DOMAIN,cdn.example.net,JMComic" in native_extra
     assert "*.portal.example.edu = server:system" in native_extra

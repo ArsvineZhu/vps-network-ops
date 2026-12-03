@@ -242,7 +242,7 @@ def mihomo_profile(
             "type": "select",
             "proxies": ["Proxy", *([ISP_NODE] if fleet.isp_exit else []), "REJECT"],
         },
-        {"name": "Campus", "type": "select", "proxies": ["Proxy", "DIRECT", "REJECT"]},
+        {"name": "Campus", "type": "select", "proxies": ["DIRECT", "Proxy", "REJECT"]},
         {
             "name": "Realtime-UDP",
             "type": "select",

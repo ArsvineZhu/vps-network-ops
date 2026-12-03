@@ -102,7 +102,7 @@ def profile(fleet: Fleet, device: Device, lock: Mapping[str, RuleSource]) -> byt
         "[Proxy Group]",
         f"Proxy = select,{names},REJECT",
         f"{ACCOUNT_EXIT} = select,Proxy,{ISP_NODE + ',' if fleet.isp_exit else ''}REJECT",
-        "Campus = select,Proxy,DIRECT,REJECT",
+        "Campus = select,DIRECT,Proxy,REJECT",
         f"Realtime-UDP = select,{realtime}",
         f"Downloads = select,Proxy,{names},REJECT",
         f"DNS = select,Proxy,{names},REJECT",
