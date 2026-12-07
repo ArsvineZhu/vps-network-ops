@@ -1,4 +1,4 @@
-"""Apply relay hop releases on the node with a rollback timer and host hardening."""
+"""Apply relay hop releases on the node with an independent rollback timer."""
 
 import hashlib
 import json
@@ -21,7 +21,7 @@ class HopManifest(TypedDict):
     files: dict[str, str]
 
 
-NODE = "/usr/bin/python3 /usr/local/bin/vps-ops-node.pyz"
+NODE = "/usr/bin/python3 /usr/local/bin/vps-hop-node.pyz"
 RELAY = "vps-hop-relay"
 SUBSCRIPTIONS = "vps-hop-subscriptions"
 NETWORK = "vps-hop-network"
@@ -29,8 +29,6 @@ SYN = "vps-hop-syn"
 CERT_SYNC = "vps-hop-cert-sync"
 TIMER = "vps-hop-rollback"
 SERVICES = (NETWORK, SYN, RELAY, SUBSCRIPTIONS)
-PACKAGES = ("nftables", "unattended-upgrades", "needrestart", "libnetfilter-queue1")
-FIREWALL = Path("/etc/nftables.d/vps-hop.nft")
 CADDY_CERTS = Path("/var/lib/vps-hop-sub/caddy/certificates/acme-v02.api.letsencrypt.org-directory")
 SANDBOX = """NoNewPrivileges=true
 PrivateTmp=true
@@ -45,62 +43,10 @@ RestrictNamespaces=true
 LockPersonality=true
 SystemCallArchitectures=native
 """
-HOST_FILES = {
-    "/etc/sysctl.d/90-vps-hop.conf": """net.core.default_qdisc = fq
-net.ipv4.tcp_congestion_control = bbr
-net.ipv4.tcp_slow_start_after_idle = 0
-net.ipv4.tcp_mtu_probing = 1
-net.ipv4.tcp_fastopen = 2
-net.core.rmem_max = 33554432
-net.core.wmem_max = 33554432
-net.ipv4.tcp_rmem = 4096 262144 33554432
-net.ipv4.tcp_wmem = 4096 262144 33554432
-net.ipv4.tcp_notsent_lowat = 131072
-net.ipv4.conf.all.accept_redirects = 0
-net.ipv4.conf.default.accept_redirects = 0
-net.ipv6.conf.all.accept_redirects = 0
-net.ipv6.conf.default.accept_redirects = 0
-net.ipv4.conf.all.send_redirects = 0
-net.ipv4.conf.default.send_redirects = 0
-net.ipv4.conf.all.accept_source_route = 0
-net.ipv6.conf.all.accept_source_route = 0
-net.ipv4.conf.all.rp_filter = 2
-net.ipv4.conf.default.rp_filter = 2
-""",
-    "/etc/modules-load.d/vps-hop.conf": "tcp_bbr\n",
-    "/etc/ssh/sshd_config.d/00-vps-hop.conf": """PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin prohibit-password
-MaxAuthTries 3
-LoginGraceTime 20
-AllowTcpForwarding no
-AllowAgentForwarding no
-AllowStreamLocalForwarding no
-PermitTunnel no
-X11Forwarding no
-""",
-    "/etc/apt/apt.conf.d/20auto-upgrades": """APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-APT::Periodic::AutocleanInterval "7";
-""",
-    "/etc/apt/apt.conf.d/52vps-hop-unattended": """Unattended-Upgrade::Origins-Pattern {
-        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
-        "origin=Debian,codename=${distro_codename}-updates";
-        "origin=Debian,codename=${distro_codename},label=Debian";
-};
-Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
-Unattended-Upgrade::Remove-Unused-Dependencies "true";
-Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
-Unattended-Upgrade::Automatic-Reboot-Time "now";
-""",
-    "/etc/needrestart/conf.d/50-vps-hop.conf": "$nrconf{restart} = 'a';\n",
-    "/etc/nftables.conf": '#!/usr/sbin/nft -f\ninclude "/etc/nftables.d/*.nft"\n',
-    "/etc/sysusers.d/vps-hop.conf": (
-        'u vps-hop-relay - "VPS hop relay" /nonexistent /usr/sbin/nologin\n'
-        'u vps-hop-sub - "VPS hop subscriptions" /nonexistent /usr/sbin/nologin\n'
-    ),
-}
+SERVICE_USERS = (
+    'u vps-hop-relay - "VPS hop relay" /nonexistent /usr/sbin/nologin\n'
+    'u vps-hop-sub - "VPS hop subscriptions" /nonexistent /usr/sbin/nologin\n'
+)
 
 
 def command(
@@ -125,7 +71,7 @@ def caddy_cert_paths(address: str) -> tuple[Path, Path]:
 
 
 def sync_cert(root: Path, address: str | None = None, wait: int = 0) -> bool:
-    """Copy Caddy's shortlived IP cert for vps-hop-relay and reload if it changed."""
+    """Publish the renewed IP certificate for sing-box to reload."""
     if address is None:
         manifest = json.loads((root / "current/manifest.json").read_bytes())
         address = str(manifest["address"])
@@ -151,8 +97,6 @@ def sync_cert(root: Path, address: str | None = None, wait: int = 0) -> bool:
         atomic_write(dst_key, key_bytes, mode=0o640)
         shutil.chown(dst_cert, "root", "vps-hop-relay")
         shutil.chown(dst_key, "root", "vps-hop-relay")
-        if command("systemctl", "is-active", "--quiet", RELAY, check=False).returncode == 0:
-            command("systemctl", "restart", RELAY)
     return changed
 
 
@@ -165,12 +109,13 @@ def units(root: Path, address: str) -> dict[str, str]:
         f"{NETWORK}.service": service.format(
             "VPS hop egress routes",
             "Wants=network-online.target\nAfter=network-online.target nftables.service",
-            f"Type=oneshot\nRemainAfterExit=yes\nExecStart={NODE} hop network --root {root}",
+            f"Type=oneshot\nRemainAfterExit=yes\nExecStart={NODE} network",
         ),
         f"{SYN}.service": service.format(
             "VPS hop SYN layout",
             f"Requires={NETWORK}.service\nAfter={NETWORK}.service",
-            f"Type=notify\nExecStart={NODE} syn\nRestart=on-failure",
+            f"Type=notify\nExecStart={runtime}/vps-hop-syn -config {current}/syn.json\n"
+            "Restart=on-failure\nCapabilityBoundingSet=CAP_NET_ADMIN\n" + SANDBOX,
         ),
         f"{RELAY}.service": service.format(
             "VPS hop relay",
@@ -193,7 +138,7 @@ def units(root: Path, address: str) -> dict[str, str]:
         ),
         f"{CERT_SYNC}.service": (
             "[Unit]\nDescription=Sync Caddy IP certificate to VPS hop relay\n"
-            f"[Service]\nType=oneshot\nExecStart={NODE} hop sync-cert --root {root}\n"
+            f"[Service]\nType=oneshot\nExecStart={NODE} sync-cert\n"
         ),
         f"{CERT_SYNC}.path": (
             "[Unit]\nDescription=Watch Caddy IP certificate renewal\n"
@@ -206,40 +151,65 @@ def units(root: Path, address: str) -> dict[str, str]:
 def load_release(source: Path) -> tuple[str, HopManifest]:
     raw = (source / "manifest.json").read_bytes()
     manifest = cast("HopManifest", json.loads(raw))
+    if not {"relay.json", "Caddyfile", "vps-hop.nft", "syn.json"} <= manifest["files"].keys():
+        raise ValueError("incomplete Hop release")
     for name, digest in manifest["files"].items():
         if (
-            ".." in Path(name).parts
+            Path(name).is_absolute()
+            or ".." in Path(name).parts
+            or name == "manifest.json"
             or hashlib.sha256((source / name).read_bytes()).hexdigest() != digest
         ):
             raise ValueError(f"release file does not match the manifest: {name}")
     return hashlib.sha256(raw).hexdigest(), manifest
 
 
-def prepare_host() -> None:
-    missing = [
-        name for name in PACKAGES if command("dpkg-query", "-W", name, check=False).returncode
-    ]
-    if missing:
-        env = os.environ | {"DEBIAN_FRONTEND": "noninteractive"}
-        command("apt-get", "install", "-y", "-q", *missing, env=env)
-    for path, content in HOST_FILES.items():
-        atomic_write(Path(path), content.encode(), mode=0o644)
-    command("systemd-sysusers")
-    command("sysctl", "-q", "--system")
-    command("sshd", "-t")
-    command("systemctl", "reload", "ssh")
-    command("systemctl", "enable", "nftables.service")
+def register_users() -> None:
+    atomic_write(Path("/etc/sysusers.d/vps-hop.conf"), SERVICE_USERS.encode(), mode=0o644)
+    command("systemd-sysusers", "vps-hop.conf")
 
 
-def validate(source: Path, root: Path) -> None:
+def validate(source: Path, root: Path, manifest: HopManifest) -> None:
     runtime = root / "runtime"
-    command(runtime / "sing-box", "check", "-c", source / "relay.json")
     with tempfile.TemporaryDirectory(prefix="vps-hop-check-") as scratch:
-        caddyfile = Path(scratch) / "Caddyfile"
+        directory = Path(scratch)
+        relay_path = source / "relay.json"
+        if manifest["needs_tls"]:
+            # Check the complete relay config even on a node awaiting its first ACME certificate.
+            # The synthetic key and certificate remain inside the validation directory.
+            cert, key = directory / "check.crt", directory / "check.key"
+            command(
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-subj",
+                "/CN=vps-hop-check",
+                "-days",
+                "1",
+                "-keyout",
+                key,
+                "-out",
+                cert,
+            )
+            relay_path = directory / "relay.json"
+            relay_path.write_bytes(
+                (source / "relay.json")
+                .read_bytes()
+                .replace(b"/etc/vps-hop/tls/cert.pem", str(cert).encode())
+                .replace(b"/etc/vps-hop/tls/key.pem", str(key).encode())
+            )
+        command(runtime / "sing-box", "check", "-c", relay_path)
+        command(runtime / "vps-hop-syn", "-check", "-config", source / "syn.json")
+        caddyfile = directory / "Caddyfile"
         caddyfile.write_bytes(
             (source / "Caddyfile")
             .read_bytes()
-            .replace(f"{root}/current".encode(), str(source).encode())
+            .replace(b"/etc/vps-hop/current", str(source).encode())
         )
         env = os.environ | {"XDG_DATA_HOME": scratch, "XDG_CONFIG_HOME": scratch}
         command(
@@ -274,21 +244,24 @@ def point_current(root: Path, target: Path | None) -> None:
 
 
 def activate(root: Path, release: Path | None) -> None:
-    command("systemctl", "stop", RELAY, SUBSCRIPTIONS, SYN, NETWORK, check=False)
+    command(
+        "systemctl", "stop", f"{CERT_SYNC}.path", RELAY, SUBSCRIPTIONS, SYN, NETWORK, check=False
+    )
     point_current(root, release)
     if release is None:
-        FIREWALL.unlink(missing_ok=True)
         command("nft", "destroy", "table", "inet", "vps_hop")
         command("systemctl", "disable", "--now", f"{CERT_SYNC}.path", check=False)
         command("systemctl", "disable", *SERVICES, check=False)
         return
     manifest = json.loads((release / "manifest.json").read_bytes())
-    atomic_write(FIREWALL, (release / "vps-hop.nft").read_bytes(), mode=0o644)
-    command("nft", "-f", FIREWALL)
-    command("systemctl", "enable", *SERVICES, f"{CERT_SYNC}.path")
-    command("systemctl", "start", SUBSCRIPTIONS, f"{CERT_SYNC}.path")
+    for filename, content in units(root, manifest["address"]).items():
+        atomic_write(Path(f"/etc/systemd/system/{filename}"), content.encode(), mode=0o644)
+    command("systemctl", "daemon-reload")
+    command("systemctl", "enable", *SERVICES)
+    command("systemctl", "start", SUBSCRIPTIONS)
     if manifest.get("needs_tls"):
-        sync_cert(root, str(manifest["address"]), wait=60)
+        sync_cert(root, manifest["address"], wait=90)
+        command("systemctl", "enable", "--now", f"{CERT_SYNC}.path")
     command("systemctl", "start", NETWORK, SYN, RELAY)
     for name in SERVICES:
         command("systemctl", "is-active", "--quiet", name)
@@ -297,39 +270,36 @@ def activate(root: Path, release: Path | None) -> None:
 def apply(source: Path, root: Path, seconds: int = 300) -> str:
     source, root = source.resolve(), root.resolve()
     release_id, manifest = load_release(source)
-    address = manifest["address"]
+    if seconds <= 0:
+        raise ValueError("rollback interval must be positive")
     with workspace_lock(root):
         pending = root / "pending.json"
         if pending.exists():
             raise ValueError("confirm or roll back the pending release first")
-        prepare_host()
+        validate(source, root, manifest)
+        register_users()
         root.chmod(0o711)
-        if manifest.get("needs_tls") and caddy_cert_paths(address)[0].is_file():
-            sync_cert(root, address)
-        validate(source, root)
         current = root / "current"
         previous = current.resolve().name if current.exists() else None
         stage = root / "releases" / release_id
         install(source, stage, manifest["files"])
         (root / "releases").chmod(0o711)
-        for filename, content in units(root, address).items():
-            atomic_write(Path(f"/etc/systemd/system/{filename}"), content.encode(), mode=0o644)
-        command("systemctl", "daemon-reload")
-        atomic_write(pending, json.dumps({"previous": previous, "candidate": release_id}).encode())
         command(
             "systemd-run",
             f"--unit={TIMER}",
             f"--on-active={seconds}s",
+            "--timer-property=AccuracySec=1s",
             *NODE.split(),
-            "hop",
             "rollback",
-            "--root",
-            str(root),
         )
         try:
+            atomic_write(pending, json.dumps({"previous": previous}).encode())
             activate(root, stage)
         except (RuntimeError, OSError):
-            rollback_unlocked(root)
+            if pending.exists():
+                rollback_unlocked(root)
+            else:
+                command("systemctl", "stop", f"{TIMER}.timer", check=False)
             raise
     return release_id
 
@@ -350,19 +320,22 @@ def rollback(root: Path) -> None:
 
 def confirm(root: Path) -> None:
     with workspace_lock(root):
+        pending = root / "pending.json"
+        if not pending.exists():
+            raise ValueError("there is no release awaiting confirmation")
         for name in SERVICES:
             command("systemctl", "is-active", "--quiet", name)
-        command("systemctl", "stop", f"{TIMER}.timer")
-        pending = root / "pending.json"
         keep = {(root / "current").resolve().name, json.loads(pending.read_bytes())["previous"]}
+        command("systemctl", "stop", f"{TIMER}.timer")
+        pending.unlink()
         for release in (root / "releases").iterdir():
             if release.name not in keep:
                 shutil.rmtree(release)
-        pending.unlink()
 
 
-def network() -> None:
-    appearance.configure(appearance.APPEARANCES.values())
+def network(root: Path) -> None:
+    command("nft", "-f", root / "current/vps-hop.nft")
+    appearance.configure()
 
 
 def status(root: Path) -> dict[str, object]:

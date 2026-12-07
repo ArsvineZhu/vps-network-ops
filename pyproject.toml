@@ -1,11 +1,12 @@
 [project]
 name = "vps-network-ops"
 version = "0.1.0"
-description = "Linux control plane for reproducible VPS hosts, exits and relays"
+description = "Build and operate a personal VPN Hop"
 license = "MIT AND GPL-3.0-only AND GPL-2.0-only AND CC-BY-SA-4.0"
+license-files = ["LICENSE"]
+readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "ansible-core==2.22.0",
     "cryptography==50.0.2",
     "pydantic==2.14.3",
     "PyYAML==6.0.3",
@@ -18,17 +19,17 @@ dev = [
   "ruff>=0.17.5,<1",
   "types-PyYAML>=6.0.12.20261113,<7",
 ]
-lab = ["aioquic==1.9.1", "aiortc==1.16.0"]
 
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
 
 [project.scripts]
 vps-ops = "vps_ops.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.uv.build-backend]
+module-name = "vps_ops"
+source-include = ["artifacts.lock.yaml", "dataplane/**"]
 
 [tool.ruff]
 target-version = "py312"
@@ -52,6 +53,3 @@ strict = ["src/vps_ops"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra"
-
-[tool.setuptools.package-data]
-vps_ops = ["assets/rules/*"]

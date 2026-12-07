@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import os
 import shutil
 import subprocess
 import tarfile
@@ -13,8 +14,7 @@ import yaml
 
 from .files import canonical_json
 
-EDGE = ("mihomo", "caddy")
-HOP = ("sing-box", "caddy")
+RUNTIME = ("sing-box", "caddy", "vps-hop-syn")
 
 
 class Artifact(TypedDict):
@@ -51,14 +51,14 @@ def download(url: str, target: Path) -> None:
     )
 
 
-def package(
-    lock_path: Path, arch: str, cache: Path | None, names: tuple[str, ...]
-) -> dict[str, bytes]:
-    components: dict[str, Component] = yaml.safe_load(lock_path.read_bytes())["components"]
+def package(arch: str, cache: Path | None) -> dict[str, bytes]:
+    components: dict[str, Component] = yaml.safe_load(Path("artifacts.lock.yaml").read_bytes())[
+        "components"
+    ]
     result: dict[str, bytes] = {}
     versions: dict[str, str] = {}
     with tempfile.TemporaryDirectory(prefix="vps-ops-artifacts-") as temp:
-        for name in names:
+        for name in RUNTIME[:2]:
             component = components[name]
             artifact = component["artifacts"][arch]
             archive = Path(temp) / artifact["url"].rsplit("/", 1)[-1]
@@ -72,6 +72,25 @@ def package(
                     raise ValueError(f"upstream archive digest mismatch: {name}")
             result[name] = executable(archive, name)
             versions[name] = component["version"]
+        syn = Path(temp) / "vps-hop-syn"
+        env = os.environ | {"GOOS": "linux", "GOARCH": arch, "CGO_ENABLED": "0"}
+        subprocess.run(
+            [
+                "go",
+                "-C",
+                "dataplane",
+                "build",
+                "-mod=readonly",
+                "-trimpath",
+                "-o",
+                str(syn),
+                "./cmd/vps-hop-syn",
+            ],
+            env=env,
+            check=True,
+            timeout=300,
+        )
+        result[syn.name] = syn.read_bytes()
     files = {name: hashlib.sha256(value).hexdigest() for name, value in result.items()}
     manifest = {"arch": arch, "versions": versions, "files": files}
     return result | {"runtime.json": canonical_json(manifest)}

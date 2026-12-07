@@ -2,9 +2,6 @@
 
 from collections.abc import Iterator
 
-ISP_NODE = "UK-ISP"
-ISP_GROUPS = frozenset({"OpenAI", "Claude", "Gemini", "AI", "Google", "Verification", "Payments"})
-ACCOUNT_EXIT = "Account-Exit"
 COMMUNITY_PROVIDERS = {
     "Video": (
         "q-abema",
@@ -38,26 +35,6 @@ LOCAL_APP_GROUPS = (
     "Domestic-Office",
     "Domestic-Video",
     "Domestic-AI",
-)
-APP_GROUPS = (*LOCAL_APP_GROUPS, "Pixiv", "JMComic")
-OVERRIDABLE_GROUPS = ISP_GROUPS | frozenset(
-    (
-        *APP_GROUPS,
-        *COMMUNITY_PROVIDERS,
-        "Campus",
-        "Domestic",
-        "Domestic-Apps",
-        "Video",
-        "Music",
-        "Games",
-        "Development",
-        "Apple",
-        "Microsoft",
-        "Communication",
-        "Meetings",
-        "Social",
-        "Shopping",
-    )
 )
 CAMPUS_PROBES = (
     "captive.apple.com",
@@ -97,6 +74,7 @@ AI_DOMAINS = {
     "OpenAI": (
         "openai.com",
         "chatgpt.com",
+        "searchgpt.com",
         "oaistatic.com",
         "oaiusercontent.com",
         "oaistatsig.com",
@@ -154,6 +132,8 @@ AI_DOMAINS = {
         "poe.com",
         "x.ai",
         "grok.com",
+        "grokusercontent.com",
+        "spacexsi.com",
         "cursor.com",
         "cursor.sh",
         "cursorapi.com",
@@ -223,6 +203,7 @@ AI_HOSTS = {
 }
 
 APP_DOMAINS = {
+    "Domestic-AI": ("qanything.ai",),
     "Education": (
         "sflep.com",
         "chaoxing.com",
@@ -256,9 +237,12 @@ APP_DOMAINS = {
     ),
     "Domestic-Games": (
         "hypergryph.com",
+        "hypergryph.net",
+        "hycdn.cn",
         "skland.com",
         "mihoyo.com",
         "miyoushe.com",
+        "juequling.com",
         "xiaoheihe.cn",
     ),
     "Remote": (
@@ -292,6 +276,12 @@ APP_DOMAINS = {
         "cdngwc.club",
     ),
 }
+
+
+def domestic_game_dns_policy() -> dict[str, str]:
+    """Resolve game domains through the same route selected for domestic games."""
+    server = "https://223.5.5.5/dns-query#Domestic-Games"
+    return {f"+.{domain}": server for domain in APP_DOMAINS["Domestic-Games"]}
 
 
 # Vertex AI regional and multi-region endpoints from Google Cloud.
@@ -346,6 +336,7 @@ VERTEX_REGIONS = (
 def service_rules() -> Iterator[str]:
     yield from (f"DOMAIN,{domain},Verification" for domain in VERIFICATION)
     yield from (f"DOMAIN-SUFFIX,{domain},Payments" for domain in PAYMENTS)
+    yield "DOMAIN,http-intake.logs.us5.datadoghq.com,Proxy"
     for group, domains in AI_HOSTS.items():
         yield from (f"DOMAIN,{domain},{group}" for domain in domains)
     for group, domains in AI_DOMAINS.items():
@@ -379,3 +370,4 @@ def service_rules() -> Iterator[str]:
         yield f"DOMAIN,{region}-aiplatform.googleapis.com,Gemini"
         yield f"DOMAIN,content-{region}-aiplatform.googleapis.com,Gemini"
     yield "IP-CIDR,160.79.104.0/21,Claude,no-resolve"
+    yield "IP-CIDR,153.61.224.0/22,Claude,no-resolve"

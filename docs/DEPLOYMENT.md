@@ -1,64 +1,44 @@
-# 构建与应用发布
+# 构建、部署与运维
 
-在仓库目录使用 Python 3.14 和 `uv` 运行控制端命令，`uv sync --locked` 安装依赖。所有运行时制品摘要锁定在 [artifacts.lock.yaml](../artifacts.lock.yaml)。
-
-## 边缘节点
-
-将 [ipv4-only.yaml](../examples/ipv4-only.yaml) 复制到仓库外的私有目录并填写节点参数，准备 TLS 证书链、私钥和 REALITY 私钥。Vault 密码文件权限设为 0600。
+控制端在仓库根目录使用 Python 3.14、uv、Go 1.26.8 或更新版本及 curl。将 [hop.yaml](../examples/hop.yaml) 复制到仓库外的私有目录。填写新 VPS 的公网 IPv4、入口端口、REALITY 目标、商业 SOCKS5 出口和设备列表。
 
 ```sh
-W="$HOME/.local/share/vps-network-ops"
-P="$HOME/.config/vps-ops/vault-password"
-OUT="$HOME/.local/share/vps-network-ops/build"
-umask 077
-mkdir -p "$OUT"
-uv run vps-ops --workspace "$W" --vault-password-file "$P" init \
-  --fleet /path/to/private/fleet.yaml --certificate /path/to/private/certificate.pem \
-  --tls-key /path/to/private/tls.key --reality-key /path/to/private/reality.key
-uv run vps-ops --workspace "$W" --vault-password-file "$P" device add laptop --platform windows
-uv run vps-ops --workspace "$W" --vault-password-file "$P" build --output "$OUT/release"
-uv run vps-ops package-node --output "$OUT/vps-ops-node.pyz"
-uv run vps-ops package-runtime --arch amd64 --output "$OUT/runtime"
+HOP_DIR=/path/to/private/hop
+OUT=/path/to/private/output
+uv sync --locked
+uv run vps-ops package --arch amd64 --output "$OUT"
+uv run vps-ops build --dir "$HOP_DIR" --output "$OUT/release" --clients "$OUT/clients"
 ```
 
-节点需要 3X-UI、nftables、iproute2、OpenSSL、libnetfilter-queue1、systemd 和 Python 3.12+。将 `vps-ops-node.pyz`、`runtime`、`release` 和 0600 权限的 `panel.json` 传至节点后执行：
+`state.json` 保存设备凭据、订阅令牌和 REALITY 密钥。迁移时复用这个文件可以保留凭据，客户端需要导入新地址生成的订阅。发布包中的配置和 `clients/subscriptions.json` 含私有数据。
+
+在 Debian 13 或 Ubuntu 24.04 准备 systemd、Python 3.12+、iproute2、nftables 和 OpenSSL。由主机防火墙放行清单中的 VLESS、AnyTLS、订阅 TCP 入口及 Hysteria2 UDP 入口，以及 ACME HTTP-01 需要的公网 TCP 80。使用已有的 SSH、系统更新和 BBR 配置。Hop 的 nftables 表只处理标记连接的初始 SYN。主机防火墙若全量清空 nftables，需保留 Hop 表，或在载入后重启 Hop 的网络和转发服务。
+
+将节点命令、`runtime` 和 `release` 目录传至目标 VPS，再在目标机执行：
 
 ```sh
-sudo install -m 0755 vps-ops-node.pyz /usr/local/bin/vps-ops-node.pyz
-sudo vps-ops-node.pyz install-runtime --runtime ./runtime
-sudo vps-ops-node.pyz check --bundle ./release
-sudo vps-ops-node.pyz apply --bundle ./release
-sudo vps-ops-node.pyz status
-sudo vps-ops-node.pyz confirm
+sudo install -m 0755 vps-hop-node.pyz /usr/local/bin/vps-hop-node.pyz
+sudo vps-hop-node.pyz install-runtime --runtime ./runtime
+sudo vps-hop-node.pyz check --bundle ./release
+sudo vps-hop-node.pyz apply --bundle ./release
+sudo vps-hop-node.pyz status
 ```
 
-## 中转跳板
+首次应用时订阅服务会申请短期 IP 证书。应用后通过另一条 SSH 会话确认管理通道，从设备实测订阅、IPv4/IPv6 直出和固定出口，然后运行 `sudo vps-hop-node.pyz confirm`。超过 300 秒未确认时自动回滚，也可运行 `sudo vps-hop-node.pyz rollback`。日志用 `journalctl -u vps-hop-network -u vps-hop-syn -u vps-hop-relay -u vps-hop-subscriptions` 查看。
 
-将 [hop.yaml](../examples/hop.yaml) 复制到仓库外的私有目录并填写节点地址、REALITY 目标、商业 SOCKS5 出口和设备列表。构建命令会自动生成并持久化 `state.json`，同时输出节点发布包和客户端订阅清单。
+### 与网站共用 VPS
 
-```sh
-uv run vps-ops hop build --dir /path/to/private/hop --output "$OUT/hop-release"
-uv run vps-ops package-node --output "$OUT/vps-ops-node.pyz"
-uv run vps-ops package-runtime --kind hop --arch amd64 --output "$OUT/hop-runtime"
+Hop 的协议入口和订阅使用 10000 以上的端口。网站通过 Cloudflare Tunnel 连接本机回环源站，源站保留私有证书及主机名校验。Hop 的公网 TCP 80 用于 IP 证书的 HTTP-01 验证。若需要由另一服务接收 HTTP-01 请求，可将 `http_challenge_port` 设为独立的内部端口，例如 18080，并让验证转发器保留公网 IP Host 和挑战路径。只允许本机访问该内部端口。以公网 IP 和 18080 为例，验证转发器若是 Caddy，可使用：
+
+```caddyfile
+http://198.51.100.10 {
+    handle /.well-known/acme-challenge/* {
+        reverse_proxy 198.51.100.10:18080
+    }
+    respond 404
+}
 ```
 
-在 Debian 13 或 Ubuntu 24.04 节点安装运行时并应用发布。`hop apply` 会配置 nftables 白名单、SSH 参数、BBR、自动安全更新、策略路由、SYN 队列服务以及 sing-box 与 Caddy 单元，并启用 300 秒回滚计时器。确认新 SSH 登录、订阅和直出/商业出口正常后执行 `confirm`。
+### 撤销设备
 
-```sh
-sudo install -m 0755 vps-ops-node.pyz /usr/local/bin/vps-ops-node.pyz
-sudo vps-ops-node.pyz install-runtime --runtime ./hop-runtime --root /etc/vps-hop
-sudo vps-ops-node.pyz hop apply --bundle ./hop-release
-sudo vps-ops-node.pyz hop status
-sudo vps-ops-node.pyz hop confirm
-```
-
-## 独立 UDP 救援
-
-使用 [rescue.yaml](../examples/rescue.yaml) 配置救援端口与回环 sshd，准备专用 CA 与客户端/服务端证书后构建：
-
-```sh
-uv run vps-ops rescue build --fleet fleet.yaml --spec rescue.yaml --pki rescue-pki \
-  --host-key rescue_host_ed25519 --authorized-key admin.pub --output "$OUT/rescue"
-```
-
-将 `rescue/server` 安装到 `/etc/vps-ops-rescue/` 并启用 `vps-ops-rescue.service`。管理端在 `rescue/client` 启动 `gost -C gost.yaml` 后用 `ssh -F ssh_config` 登录。
+从私有 `hop.yaml` 的 `devices` 移除该设备，构建并确认新发布。该设备的入口认证与订阅同时下线。若日后用同名重新登记且需要轮换凭据，先从私有 `state.json` 移除该设备的状态，再构建。

@@ -1,21 +1,15 @@
-# VPS-OPS 数据路径
+# VPN Hop 架构
 
-## 边缘节点
+入口协议和所有连接转发由 sing-box 处理。认证用户名指定设备与出站。商业 SOCKS5 出口在设备侧和服务器侧都按其 UDP 能力配置。Alice 直出由服务器解析目标域名，优先连接 IPv6，次选 IPv4。客户端维持 IPv4 隧道与本机 IPv6 阻断。
 
-一份 `fleet.yaml` 声明节点地址、TLS 身份、管理端口和已验证业务端口。私有 Ansible Vault 保存每台设备在三种 TCP 外观下的独立凭据、订阅令牌和 OpenVPN 证书。
+直出 socket 带 `SO_MARK`，命中各设备外观的策略路由表。Linux 内核生成 Hop Limit、窗口缩放和 ECN。nftables 只把 Windows 和 iOS 标记的初始 TCP SYN 交给 Go 守护进程 `vps-hop-syn`。它保留由链路决定的 MSS，重排选项，更新窗口与校验和。Linux 外观、常规 TCP 数据包和 UDP 无须进入队列。若队列无监听者，Windows 和 iOS 的初始 SYN 由内核拦截。
 
-Mihomo 的 HY2 与 RAW 监听公网 IPv4，XHTTP 只监听回环，由 Caddy 经 h2c 转入。每条认证身份映射到专属本机 SOCKS5 和 Xray 出站，Xray 为出站套接字打上包含外观位与设备号的 `SO_MARK`。nftables 管理专用表 `inet vps_ops`，负责 HY2 端口池重定向、撤销阻断、IPv6 拒绝以及将 Windows 与 iOS 外观的初始 SYN 送入 NFQUEUE。
+| 外观    | 初始 TTL / Hop Limit | 窗口上限 | 窗口缩放 | 时间戳 | ECN |
+| ------- | -------------------- | -------- | -------- | ------ | --- |
+| Windows | 128                  | 64240    | 8        | 关     | 关  |
+| iOS     | 64                   | 65535    | 6        | 开     | 开  |
+| Linux   | 64                   | 64240    | 7        | 开     | 关  |
 
-3X-UI 通过回环 API 接收归属 VPS-OPS 的 Xray 模板项。Caddy 静态发布独立设备订阅和公共规则资产。节点应用器使用 300 秒定时回滚保护发布切换。
+`hop_config.py` 管理私有设置和设备状态，`hop.py` 构建服务端发布，`subscriptions.py` 生成客户端订阅，`hop_routing.py` 与 `routing.py` 定义客户端分组。Python 节点命令维护 systemd 服务和当前发布。所有 IP 证书由订阅 Caddy 签发，续期后同步文件，sing-box 热加载。
 
-## 中转跳板
-
-一份私有 `hop.yaml` 与生成的 `state.json` 描述 AnyTLS、Hysteria2 和 VLESS REALITY 三协议入口、本机直出外观与固定商业 SOCKS5 出口。sing-box 按认证用户把流量路由到带外观标记的直出出站或商业出口，商业出口不支持 UDP 时拒绝对应 UDP。Caddy 使用 Let's Encrypt 短期 IP 证书经 HTTP-01 维护私有订阅、规则与 `/ping` 测速端点，`vps-hop-cert-sync.path` 在证书续期后自动同步给 sing-box。
-
-节点应用器 `vps-ops-node.pyz hop apply` 在同一事务中写入宿主机防火墙 `table inet vps_hop`、SSH 与 BBR/连接池内核参数、自动安全更新、策略路由、SYN 队列守护进程以及受沙箱约束的 sing-box 与 Caddy 单元，并启用定时回滚。Mihomo 客户端节点统一经 `Alice-Transit`（默认 `DIRECT`）出站，可通过本地 1 行 URL 覆写接入任意机场并按 `/ping` 延迟自动选路。
-
-## TCP 外观与原包模式
-
-直出连接通过 `SO_MARK` 命中独立策略路由表，由路由指标决定 TTL、窗口缩放和 ECN 协商，NFQUEUE 守护进程仅重排初始 IPv4 SYN 选项并按需调整 iOS 的初始窗口值。客户端订阅将 `Windows`、`iOS`、`Linux` 作为同级可选节点放出，以设备自身系统作为默认第一项。详见[出口配置与测量](EGRESS.md)。
-
-原包模式由 OpenVPN 接收客户端原始 IPv4 包并做 SNAT 转发。UDP 救援使用独立的 GOST QUIC 通道与回环 OpenSSH，不参与业务回滚。
+AnyTLS 和 VLESS 可以接入机场作为客户端到 Hop 的中转，HY2 使用直接的 UDP 入口和 BBR 拥塞控制，带宽由连接动态探测。Windows 测速程序和 iOS 模块走候选线路下载数据来选路，和服务器的 TCP 转发各自独立。测吞吐应分开测设备到 Hop、Hop 到目标、以及经商业出口的完整路径。

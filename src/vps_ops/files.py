@@ -61,3 +61,9 @@ def workspace_lock(path: Path) -> Generator[None, None, None]:
         os.fchmod(lock.fileno(), 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def write_bundle(directory: Path, payload: dict[str, bytes]) -> None:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name, data in payload.items():
+        atomic_write(directory / name, data)

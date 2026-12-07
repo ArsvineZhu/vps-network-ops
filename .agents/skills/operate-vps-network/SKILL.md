@@ -1,14 +1,12 @@
 ---
 name: operate-vps-network
-description: 使用 VPS-OPS 构建和部署边缘节点与中转跳板，管理设备、TCP 外观、订阅以及独立 UDP 救援。
+description: 构建和运维 VPN Hop、管理设备订阅和外观、验证直出与商业出口。
 ---
 
-# VPS-OPS 运维
+# VPN Hop 运维
 
-先读[部署指南](../../../docs/DEPLOYMENT.md)与[日常运维](../../../docs/OPERATIONS.md)，保持并复用已有 SSH 会话。
+先读[部署与运维](../../../docs/DEPLOYMENT.md)和[系统架构](../../../docs/ARCHITECTURE.md)。
 
-- 边缘节点：`vps-ops build` 生成发布，节点用 `vps-ops-node.pyz check`、`apply`、`confirm`、`status` 管理。
-- 中转跳板：`vps-ops hop build` 生成发布，节点用 `vps-ops-node.pyz hop apply`、`confirm`、`status` 管理。
-- 运行时与节点打包：`vps-ops package-node` 与 `vps-ops package-runtime --kind edge|hop`。
-
-两种节点都提供客户端可选的 `Windows`、`iOS`、`Linux` TCP 外观。所有私钥、密码、面板令牌和订阅链接存放在仓库外。切换发布后通过新 SSH 登录与实际数据路径确认，再执行 `confirm`。
+- `vps-ops package` 构建 Linux 运行时和节点命令，`vps-ops build` 从私有 Hop 清单生成发布和客户端订阅。
+- 节点用 `vps-hop-node.pyz check`、`apply`、`confirm`、`rollback`、`status` 管理。
+- 生产凭据保存在仓库外。远程操作复用现有 SSH 会话。发布后通过独立连接核对订阅、直出和商业出口。

@@ -20,8 +20,16 @@ jobs:
         run: make check-python
         env:
           RUFF_OUTPUT_FORMAT: github
-      - name: Check node under Python 3.12
-        run: make check-node
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: dataplane/go.mod
+          cache-dependency-path: dataplane/go.sum
+      - name: Check Go and exercise the Linux SYN queue
+        run: |
+          make check-go
+          mkdir -p build
+          CGO_ENABLED=0 go -C dataplane build -trimpath -o ../build/vps-hop-syn ./cmd/vps-hop-syn
+          sudo env PYTHONPATH="$PWD/src" .venv/bin/python tests/lab/ipv6_appearance.py verify build/vps-hop-syn
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

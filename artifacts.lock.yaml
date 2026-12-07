@@ -1,47 +1,4 @@
 components:
-  gost:
-    version: 3.3.3
-    checksum_source: https://api.github.com/repos/go-gost/gost/releases/tags/v3.3.3
-    artifacts:
-      amd64:
-        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_amd64.tar.gz
-        sha256: f4c1255dc892a7014c0ad6e5f1c3573108f7bea4403f04f21873406ab58aa666
-      arm64:
-        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_arm64.tar.gz
-        sha256: 4c704c92df6eeea8a3b08d0de4fd3c44343095a20136b3b6cf334f98d2f174ab
-      windows-amd64:
-        url: https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_windows_amd64.zip
-        sha256: b00441624a66ebed94a2ddcc01ab2832069f053e6ca0abf19d7104b84fad1f78
-  mihomo:
-    version: 1.19.34
-    checksum_source: https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/v1.19.34
-    artifacts:
-      amd64:
-        url: https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1-v1.19.34.gz
-        sha256: 0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c
-      arm64:
-        url: https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz
-        sha256: daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
-  3x-ui:
-    version: 3.11.0
-    checksum_source: https://api.github.com/repos/MHSanaei/3x-ui/releases/tags/v3.11.0
-    artifacts:
-      amd64:
-        url: https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-amd64.tar.gz
-        sha256: 0ddfa4702f595442e2962acd81addc768fdacaa4ff2672c971a0463dae744916
-      arm64:
-        url: https://github.com/MHSanaei/3x-ui/releases/download/v3.11.0/x-ui-linux-arm64.tar.gz
-        sha256: f50b4c30fd919d018f2f4c3d8db53a4ca027503d581328727770afb116a79d90
-  xray:
-    version: 26.10.21
-    checksum_source: https://api.github.com/repos/XTLS/Xray-core/releases/tags/v26.10.21
-    artifacts:
-      amd64:
-        url: https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-64.zip
-        sha256: 0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978
-      arm64:
-        url: https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-arm64-v8a.zip
-        sha256: d1304946c486d98e6b886e9b931eaaaebb23835b30e217638037b7f2721d4e9c
   sing-box:
     version: 1.14.7
     checksum_source: https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.14.7
@@ -62,13 +19,3 @@ components:
       arm64:
         url: https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_arm64.tar.gz
         sha256: 5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
-  hysteria:
-    version: 2.14.0
-    checksum_source: https://api.github.com/repos/HyNetworks/hysteria/releases/tags/app/v2.14.0
-    artifacts:
-      amd64:
-        url: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64
-        sha256: fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2
-      arm64:
-        url: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-arm64
-        sha256: e7c52241299fe85aba11e9d36e85d8d88ddbb5799ac0e33d272219d20e313bab

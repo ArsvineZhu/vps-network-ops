@@ -15,9 +15,8 @@ from urllib.request import Request, urlopen
 
 import yaml
 
-from .clients import RULE_GROUPS
 from .files import object_fields
-from .shadowrocket import GROUPS
+from .hop_routing import RULE_GROUPS, SHADOWROCKET_GROUPS
 
 MIHOMO_LOCK = "sources.lock.yaml"
 SHADOWROCKET_LOCK = "shadowrocket.lock.yaml"
@@ -115,7 +114,7 @@ def catalog(mihomo_lock: bytes, shadowrocket_lock: bytes) -> Catalog:
             f"{name}.{format}", url, digest, behavior, format, source_format=encoding
         )
     shadowrocket: dict[str, RuleSource] = {}
-    for name in dict.fromkeys(name for group in GROUPS.values() for name in group):
+    for name in dict.fromkeys(name for group in SHADOWROCKET_GROUPS.values() for name in group):
         if name not in native:
             raise ValueError(f"rule lock is missing Shadowrocket rule {name}")
         entry = object_fields(native[name], f"Shadowrocket rule {name}")

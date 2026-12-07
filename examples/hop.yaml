@@ -1,11 +1,11 @@
 name: slc
 label: Alice
 address: 198.51.100.10
-ssh_port: 22
-vless_port: 443
+vless_port: 61020
 anytls_port: 62417
 hy2_port: 63829
 subscription_port: 61672
+http_challenge_port: 80
 reality:
   sni: www.cloudflare.com
   address: 104.16.124.96
