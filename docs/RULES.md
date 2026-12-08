@@ -6,21 +6,24 @@ Alice 的 Mihomo 和 Shadowrocket 完整订阅使用同一套分组。`DIRECT` �
 
 Windows 的每个 ISP 出口提供 `AUTO` 选项：优先使用直连 Alice 的 HY2，连接不可用时依次回退到经所选中转的 AnyTLS 和 VLESS，三个入口使用同一固定出口 IP。手机订阅保留现有中转选择。
 
-`Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、`.lan` 与 `.local` 默认直连并使用系统 DNS。普通公共 DNS 默认通过 Alice。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
+`Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、常见局域网域名与私有 IPv4 地址默认直连；校园和局域网域名使用系统 DNS。Mihomo 的其他直连域名通过本地加密 DNS 解析，代理流量的公共 DNS 默认通过 Alice。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
 
 ## 应用规则
 
-- `Education` 涵盖 WE Learn、学习通、企业微信、趣智校园、步道乐跑、中青校园、知到和 PU 口袋校园。学校自己的登录和门户归 Campus。
+- `Education` 涵盖 WE Learn、学习通、趣智校园、步道乐跑、中青校园、知到和 PU 口袋校园。学校自己的登录和门户归 Campus。
+- `Domestic-Apps` 覆盖 QQ、微信、企业微信、美团外卖和美团单车；企业微信文档和会议使用的专属资源也纳入该组。QQ、微信及企业微信的电脑快捷登录保留本机回环地址。
 - `Domestic-Life` 涵盖支付宝、农行、中行、中国移动、铁路 12306、交管 12123 和 QQ 邮箱。PayPal 仍在 Payments。
 - `Domestic-Games` 涵盖鹰角通行证、明日方舟、终末地、森空岛、米哈游、绝区零和小黑盒，包括 `hycdn.cn` 与 `juequling.com` 资源域名。Steam 继续走 Games。Mihomo 的游戏域名通过该分组选定的线路访问阿里公共 DNS，以获取与出口位置匹配的 CDN 节点。
 - `Remote` 接收 RustDesk 公共服务和网易 UU 远程域名。自建中继及对端 P2P IP 由实际配置决定。
 - `Pixiv` 合并账号、API 与图片域名。JMComic 的已审定网页、API、图床与引导主机匹配 `JMComic`，默认允许直连。共享云厂商只匹配已核对的应用主机。
 - `Travel` 覆盖高德、携程、滴滴和顺丰。`Domestic-Office` 覆盖 WPS、飞书、钉钉和文叔叔。
-- `Domestic-AI` 覆盖 DeepSeek、Kimi、豆包、通义、元宝、有道 QAnything 等产品和 API。`Domestic-Video` 覆盖爱奇艺、优酷、斗鱼和虎牙。
+- `Domestic-AI` 覆盖 DeepSeek、Kimi、豆包、通义、元宝、有道 QAnything 等产品和 API。`Domestic-Video` 覆盖 B 站及其视频边缘节点、爱奇艺、优酷、斗鱼和虎牙。
 - `Storage` 处理 Google Drive、Dropbox 和 OneDrive，优先于整组 Google 和 Microsoft。
 - Video 包含 Prime Video、Apple TV、Twitch、Hulu、DAZN、Niconico、ABEMA 和巴哈姆特。Communication 包含 LINE 和 Signal，Social 包含 Reddit 和 Bluesky。
 
 Mihomo 对没有域名的连接从 HTTP、TLS 或 QUIC 提取主机名并用于分组，同时保留原始目的地址。解析不到主机名时继续使用 IP 与后续规则。小火箭使用客户端的 DNS 和连接记录核对实际命中的主机。
+
+Mihomo 的应用规则集只用现有目标 IP 匹配网段，避免为了检查无关网段提前查询 DNS；未命中域名规则时，国内 GeoIP 仍可解析目标再决定线路。
 
 ## 规则来源与更新
 

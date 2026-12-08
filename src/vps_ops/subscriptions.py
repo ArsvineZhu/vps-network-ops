@@ -12,13 +12,20 @@ from .hop_config import Hop, HopDevice, State
 from .hop_routing import (
     CAMPUS_SUFFIXES,
     ISP,
+    LAN_CIDRS,
     RULE_GROUPS,
     SHADOWROCKET_GROUPS,
     domain_rules,
     provider_order,
     selectors,
 )
-from .routing import CAMPUS_PROBES, domestic_game_dns_policy
+from .routing import (
+    CAMPUS_PROBES,
+    DOMESTIC_APP_FALLBACK,
+    LOCAL_LOGIN_HOSTS,
+    LOCAL_LOGIN_NAMES,
+    domestic_game_dns_policy,
+)
 
 SUBSCRIPTION_FILES = ("mihomo.yaml", "provider.yaml", "shadowrocket", "shadowrocket.conf")
 
@@ -129,7 +136,15 @@ def policy(
 
 
 def shared_rules(hop: Hop) -> list[str]:
-    return [f"IP-CIDR,{hop.address}/32,Updates,no-resolve", *domain_rules()]
+    return [
+        f"IP-CIDR,{hop.address}/32,Updates,no-resolve",
+        *(f"IP-CIDR,{network},LAN,no-resolve" for network in LAN_CIDRS),
+        *domain_rules(),
+    ]
+
+
+def domestic_app_fallback() -> list[str]:
+    return [f"DOMAIN-SUFFIX,{domain},Domestic-Apps" for domain in DOMESTIC_APP_FALLBACK]
 
 
 def campus_names(wildcard: str) -> list[str]:
@@ -147,6 +162,8 @@ def mihomo(
     route = ["IP-CIDR6,::/0,REJECT,no-resolve", *shared_rules(hop)]
     providers: dict[str, dict[str, object]] = {}
     for name, group in provider_order(RULE_GROUPS).items():
+        if name == "loyal-direct":
+            route.extend(domestic_app_fallback())
         if (record := catalog.mihomo.get(name)) is None:
             continue
         providers[name] = {
@@ -158,7 +175,10 @@ def mihomo(
             "interval": 86400,
             "proxy": "Updates",
         }
-        route.append(f"RULE-SET,{name},{group}")
+        # Match known domains before asking DNS just to test an unrelated IP range.
+        # China GeoIP remains the resolving fallback for otherwise unknown domains.
+        no_resolve = record.behavior in {"classical", "ipcidr"} and name != "geoip-cn"
+        route.append(f"RULE-SET,{name},{group}{',no-resolve' if no_resolve else ''}")
     choices = policy(hop, direct_names, exit_names, route, mihomo_mode=True)
     transport_groups: list[dict[str, object]] = []
     if device.platform == "windows" and hop.anytls_port is not None and hop.hy2_port is not None:
@@ -202,6 +222,7 @@ def mihomo(
         "ipv6": False,
         "allow-lan": False,
         "mixed-port": 7890,
+        "hosts": dict.fromkeys(LOCAL_LOGIN_HOSTS, "127.0.0.1"),
         "tun": {
             "enable": device.platform != "windows",
             "stack": "mixed",
@@ -216,11 +237,13 @@ def mihomo(
             "respect-rules": True,
             "enhanced-mode": "fake-ip",
             "default-nameserver": ["127.0.0.1:9"],
-            "fake-ip-filter": ["localhost", *campus_names("+.")],
+            "fake-ip-filter": ["localhost", *LOCAL_LOGIN_NAMES, *campus_names("+.")],
             "nameserver-policy": {
-                **dict.fromkeys(campus_names("+."), "system"),
+                **dict.fromkeys([*LOCAL_LOGIN_NAMES, *campus_names("+.")], "system"),
                 **domestic_game_dns_policy(),
             },
+            "direct-nameserver": ["https://223.5.5.5/dns-query#DIRECT"],
+            "direct-nameserver-follow-policy": True,
             "nameserver": ["https://1.1.1.1/dns-query#DNS", "https://9.9.9.9/dns-query#DNS"],
             "proxy-server-nameserver": ["https://1.1.1.1/dns-query#DNS"],
         },
@@ -283,19 +306,21 @@ def shadowrocket(
     token = state.devices[device.id].subscription
     route = ["IP-CIDR,::/0,REJECT,no-resolve", *shared_rules(hop)]
     for name, group in provider_order(SHADOWROCKET_GROUPS).items():
+        if name == "ChinaMax":
+            route.extend(domestic_app_fallback())
         if (record := catalog.shadowrocket.get(name)) is not None:
             route.append(f"RULE-SET,{hop.origin}/rules/{record.file},{group}")
     choices = policy(hop, direct_names, exit_names, route, mihomo_mode=False)
     lines = [
         "[General]",
         "ipv6 = true",
-        "dns-direct-system = false",
+        "dns-direct-system = true",
         "dns-fallback-system = false",
         "dns-server = https://1.1.1.1/dns-query",
         "proxy-dns-server = https://1.1.1.1/dns-query",
         "block-quic = always-allow",
         "udp-policy-not-supported-behaviour = REJECT",
-        "always-real-ip = " + ",".join(("localhost", *campus_names("*."))),
+        "always-real-ip = " + ",".join(("localhost", *LOCAL_LOGIN_NAMES, *campus_names("*."))),
         f"update-url = {hop.origin}/s/{token}/shadowrocket.conf",
         "",
         "[Proxy Group]",
@@ -306,6 +331,8 @@ def shadowrocket(
         "FINAL,Proxy",
         "",
         "[Host]",
+        *(f"{name} = 127.0.0.1" for name in LOCAL_LOGIN_HOSTS),
+        "localhost.sec.qq.com = server:system",
         *(f"{name} = server:system" for name in campus_names("*.")),
         "",
     ]

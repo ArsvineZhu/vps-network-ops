@@ -78,6 +78,30 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         assert "IP-CIDR,153.61.224.0/22,Claude,no-resolve" in profile["rules"]
         assert "DOMAIN-SUFFIX,searchgpt.com,OpenAI" in profile["rules"]
         assert "DOMAIN-SUFFIX,qanything.ai,Domestic-AI" in profile["rules"]
+        assert profile["dns"]["direct-nameserver"] == ["https://223.5.5.5/dns-query#DIRECT"]
+        assert profile["dns"]["direct-nameserver-follow-policy"] is True
+        for network in ("10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16"):
+            assert f"IP-CIDR,{network},LAN,no-resolve" in profile["rules"]
+        for domain in (
+            "localhost.ptlogin2.qq.com",
+            "localhost.weixin.qq.com",
+            "localhost.work.weixin.qq.com",
+        ):
+            assert profile["hosts"][domain] == "127.0.0.1"
+            assert domain in profile["dns"]["fake-ip-filter"]
+            assert f"DOMAIN,{domain},LAN" in profile["rules"]
+        for domain in ("mobike.com", "work.weixin.qq.com", "wxwork.qq.com"):
+            assert f"DOMAIN-SUFFIX,{domain},Domestic-Apps" in profile["rules"]
+        assert "DOMAIN-SUFFIX,edge.mountaintoys.cn,Domestic-Video" in profile["rules"]
+        assert (
+            profile["rules"].index("RULE-SET,cn-tencent-video,Domestic-Video,no-resolve")
+            < (profile["rules"].index("DOMAIN-SUFFIX,qq.com,Domestic-Apps"))
+            < profile["rules"].index("RULE-SET,loyal-direct,Domestic")
+        )
+        assert "RULE-SET,bm-iqiyi,Domestic-Video,no-resolve" in profile["rules"]
+        assert "RULE-SET,cn-wechat,Domestic-Apps,no-resolve" in profile["rules"]
+        assert "RULE-SET,geoip-cn,Domestic" in profile["rules"]
+        assert profile["dns"]["nameserver-policy"]["+.edu.cn"] == "system"
         assert profile["rules"].index("DOMAIN,http-intake.logs.us5.datadoghq.com,Proxy") < (
             profile["rules"].index("RULE-SET,anthropic,Claude")
         )
@@ -122,6 +146,9 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         assert f"Alice-Direct = select,{expected_first}," in sr
         assert "DOMAIN-SUFFIX,grokusercontent.com,X" in sr
         assert "DOMAIN-SUFFIX,spacexsi.com,X" in sr
+        assert "dns-direct-system = true" in sr
+        assert "DOMAIN-SUFFIX,mobike.com,Domestic-Apps" in sr
+        assert "IP-CIDR,100.64.0.0/10,LAN,no-resolve" in sr
 
     override = clients["slc-airport-override.js"].decode()
     assert "https://198.51.100.10:61672/ping" in override

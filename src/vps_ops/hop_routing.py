@@ -2,7 +2,13 @@
 
 from collections.abc import Iterator, Mapping, Sequence
 
-from .routing import CAMPUS_PROBES, COMMUNITY_PROVIDERS, LOCAL_APP_GROUPS, service_rules
+from .routing import (
+    CAMPUS_PROBES,
+    COMMUNITY_PROVIDERS,
+    LOCAL_APP_GROUPS,
+    LOCAL_LOGIN_NAMES,
+    service_rules,
+)
 
 RULE_GROUPS = {
     "OpenAI": ("openai",),
@@ -109,7 +115,18 @@ SHADOWROCKET_GROUPS = {
 }
 
 ISP = "ISP"
-CAMPUS_SUFFIXES = ("edu.cn", "lan", "local")
+CAMPUS_SUFFIXES = ("edu.cn", "lan", "local", "localdomain", "home.arpa", "home", "internal")
+LAN_CIDRS = (
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "224.0.0.0/24",
+    "239.0.0.0/8",
+    "255.255.255.255/32",
+)
 
 # A provider covering an account, its product, or its CDN inherits the same selector.
 PROVIDER_FAMILY = {
@@ -335,6 +352,7 @@ def provider_order(groups: Mapping[str, Sequence[str]]) -> dict[str, str]:
 
 def domain_rules() -> Iterator[str]:
     yield "DOMAIN,localhost,Campus"
+    yield from (f"DOMAIN,{host},LAN" for host in LOCAL_LOGIN_NAMES)
     yield from (f"DOMAIN,{host},Campus" for host in CAMPUS_PROBES)
     yield from (f"DOMAIN-SUFFIX,{domain},Campus" for domain in CAMPUS_SUFFIXES)
     remapped = {domain: group for group, domains in FAMILY_DOMAINS.items() for domain in domains}

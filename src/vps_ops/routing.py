@@ -42,6 +42,12 @@ CAMPUS_PROBES = (
     "www.msftncsi.com",
     "connectivitycheck.gstatic.com",
 )
+LOCAL_LOGIN_HOSTS = (
+    "localhost.ptlogin2.qq.com",
+    "localhost.weixin.qq.com",
+    "localhost.work.weixin.qq.com",
+)
+LOCAL_LOGIN_NAMES = (*LOCAL_LOGIN_HOSTS, "localhost.sec.qq.com")
 
 # Tenant endpoints stay with their application. Shared login and billing hosts have
 # their own policy because DNS rules cannot identify which application opened them.
@@ -214,7 +220,24 @@ APP_DOMAINS = {
         "lptiyu.com",
         "china-qzxy.cn",
         "app.cycnet.com.cn",
+    ),
+    "Domestic-Apps": (
         "work.weixin.qq.com",
+        "wxwork.qq.com",
+        "wework.ftn.qq.com",
+        "wecom.tencent.com",
+        "wxworklive.com",
+        "rtxapp.com",
+        "tencentsuite.com",
+        "rescdn.qqmail.com",
+        "meeting.tencent.com",
+        "wemeet.tencent.com",
+        "tencentmeeting.cn",
+        "meeting.qq.com",
+        "wemeet.qq.com",
+        "exmail.qmail.com",
+        "mobike.com",
+        "dpfile.com",
     ),
     "Domestic-Life": (
         "alipay.com",
@@ -245,6 +268,7 @@ APP_DOMAINS = {
         "juequling.com",
         "xiaoheihe.cn",
     ),
+    "Domestic-Video": ("edge.mountaintoys.cn",),
     "Remote": (
         "rustdesk.com",
         "uuyc.163.com",
@@ -276,6 +300,36 @@ APP_DOMAINS = {
         "cdngwc.club",
     ),
 }
+
+# These are application-specific hosts on shared CDN and object-storage domains.
+APP_HOSTS = {
+    "Domestic-Apps": (
+        "alloyreport.cdn-go.cn",
+        "alloyteam-cdn.cdn-go.cn",
+        "tencent-doc.cdn-go.cn",
+        "docs-import-export-1251316161.cos.ap-guangzhou.myqcloud.com",
+        "wedoc-import-export-1258344707.cos.ap-guangzhou.myqcloud.com",
+        "wemeet-data-center-1258344699.cos.ap-guangzhou.myqcloud.com",
+        "wemeet-idea-prod-1258344699.file.myqcloud.com",
+        "wemeet-minutes-prod-1258344699.cos.ap-guangzhou.myqcloud.com",
+        "wemeet-record-1258344699.file.myqcloud.com",
+        "ww-txmeet-airecord-1258476243.cos.ap-guangzhou.myqcloud.com",
+        "yunluzhi-az-1258344699.file.myqcloud.com",
+        "wx.api.wemeet.tencent.com",
+    ),
+}
+
+# Put these broad Tencent domains after the more specific application providers.
+DOMESTIC_APP_FALLBACK = (
+    "qq.com",
+    "qq.com.cn",
+    "imqq.com",
+    "idqqimg.com",
+    "gtimg.com",
+    "gtimg.cn",
+    "gtimg.com.cn",
+    "qqmail.com",
+)
 
 
 def domestic_game_dns_policy() -> dict[str, str]:
@@ -343,6 +397,8 @@ def service_rules() -> Iterator[str]:
         yield from (f"DOMAIN-SUFFIX,{domain},{group}" for domain in domains)
     for group, domains in APP_DOMAINS.items():
         yield from (f"DOMAIN-SUFFIX,{domain},{group}" for domain in domains)
+    for group, domains in APP_HOSTS.items():
+        yield from (f"DOMAIN,{domain},{group}" for domain in domains)
     yield from (
         "DOMAIN,rup4a04-c01.tos-ap-southeast-1.bytepluses.com,JMComic",
         "DOMAIN,rup4a04-c02.tos-cn-hongkong.bytepluses.com,JMComic",
