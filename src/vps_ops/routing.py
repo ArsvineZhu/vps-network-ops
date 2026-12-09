@@ -48,6 +48,26 @@ LOCAL_LOGIN_HOSTS = (
     "localhost.work.weixin.qq.com",
 )
 LOCAL_LOGIN_NAMES = (*LOCAL_LOGIN_HOSTS, "localhost.sec.qq.com")
+STUN_HOSTS = (
+    "stun.l.google.com",
+    "stun1.l.google.com",
+    "stun2.l.google.com",
+    "stun3.l.google.com",
+    "stun4.l.google.com",
+)
+PROXY_DIAGNOSTIC_DOMAINS = (
+    "cleanip.io",
+    "browserleaks.com",
+    "ipleak.net",
+    "dnsleaktest.com",
+    "ipqualityscore.com",
+    "scamalytics.com",
+    "whoer.net",
+    "ipinfo.io",
+    "tls.peet.ws",
+    "ip.sb",
+    "ping0.cc",
+)
 
 # Tenant endpoints stay with their application. Shared login and billing hosts have
 # their own policy because DNS rules cannot identify which application opened them.

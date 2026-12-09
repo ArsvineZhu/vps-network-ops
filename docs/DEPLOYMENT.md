@@ -10,21 +10,28 @@ uv run vps-ops package --arch amd64 --output "$OUT"
 uv run vps-ops build --dir "$HOP_DIR" --output "$OUT/release" --clients "$OUT/clients"
 ```
 
-`state.json` 保存设备凭据、订阅令牌和 REALITY 密钥。迁移时复用这个文件可以保留凭据，客户端需要导入新地址生成的订阅。发布包中的配置和 `clients/subscriptions.json` 含私有数据。
+`state.json` 保存设备凭据、订阅令牌、Hysteria2 混淆密钥、公开资产令牌和 REALITY 密钥。迁移时复用这个文件可以保留凭据，客户端需要导入新地址生成的订阅。发布包中的配置和 `clients/subscriptions.json` 含私有数据。
 
-在 Debian 13 或 Ubuntu 24.04 准备 systemd、Python 3.12+、iproute2、nftables 和 OpenSSL。由主机防火墙放行清单中的 VLESS、AnyTLS、订阅 TCP 入口及 Hysteria2 UDP 入口，以及 ACME HTTP-01 需要的公网 TCP 80。使用已有的 SSH、系统更新和 BBR 配置。Hop 的 nftables 表只处理标记连接的初始 SYN。主机防火墙若全量清空 nftables，需保留 Hop 表，或在载入后重启 Hop 的网络和转发服务。
+在 Debian 13 或 Ubuntu 24.04 准备 systemd、Python 3.12+、iproute2、nftables 和 OpenSSL，并安装安全自动更新组件：
+
+```sh
+sudo apt-get update && sudo apt-get install -y unattended-upgrades
+```
 
 将节点命令、`runtime` 和 `release` 目录传至目标 VPS，再在目标机执行：
 
 ```sh
 sudo install -m 0755 vps-hop-node.pyz /usr/local/bin/vps-hop-node.pyz
 sudo vps-hop-node.pyz install-runtime --runtime ./runtime
+sudo vps-hop-node.pyz harden-host --bundle ./release
 sudo vps-hop-node.pyz check --bundle ./release
 sudo vps-hop-node.pyz apply --bundle ./release
 sudo vps-hop-node.pyz status
 ```
 
-首次应用时订阅服务会申请短期 IP 证书。应用后通过另一条 SSH 会话确认管理通道，从设备实测订阅、IPv4/IPv6 直出和固定出口，然后运行 `sudo vps-hop-node.pyz confirm`。超过 300 秒未确认时自动回滚，也可运行 `sudo vps-hop-node.pyz rollback`。日志用 `journalctl -u vps-hop-network -u vps-hop-syn -u vps-hop-relay -u vps-hop-subscriptions` 查看。
+`harden-host` 会写入 SSH 加固配置（仅允许公钥登录并收紧认证尝试）、`vps-hop-ingress` 主机入站防火墙（按 `hop.yaml` 精确放行端口，并限制 SSH 速率与丢弃无效状态包）及自动安全更新策略。`vps-hop-network.service` 每次启动都会同步写入 `/etc/sysctl.d/90-vps-hop.conf` 并应用传输缓冲（含 16 MiB 套接字上限、BBR、`fq`、关闭空闲慢启动、服务端 TFO、`tcp_rmem` 外观基准）与内核安全参数（松散反向路径过滤与指针/BPF 加固）。Hop 的输出 nftables 表处理标记连接的初始 SYN，并阻断 `vps-hop-relay` 与 `vps-hop-sub` 访问本机回环和私网地址，防止穿越到同机部署的 Web 服务。主机防火墙若全量清空 nftables，需保留 Hop 表，或在载入后重启 Hop 的网络和转发服务。
+
+首次应用时订阅服务会申请短期 IP 证书。应用后通过另一条 SSH 会话确认管理通道，从设备实测订阅、IPv4/IPv6 直出和固定出口，然后运行 `sudo vps-hop-node.pyz confirm`。超过 300 秒未确认时自动回滚，也可运行 `sudo vps-hop-node.pyz rollback`。日志用 `journalctl -u vps-hop-network -u vps-hop-syn -u vps-hop-relay -u vps-hop-subscriptions` 查看；详细加固与隐蔽机制见 [隐蔽性、分流隐私与主机加固](materials/STEALTH_AND_HARDENING.md)。
 
 ### 与网站共用 VPS
 

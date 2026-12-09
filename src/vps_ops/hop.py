@@ -18,11 +18,11 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
         device_id, entry = device.id, state.devices[device.id]
         for name, uuid in entry.direct.items():
             user = f"{device_id}-{name}"
-            vless_users.append({"name": user, "uuid": uuid})
+            vless_users.append({"name": user, "uuid": uuid, "flow": "xtls-rprx-vision"})
             password_users.append({"name": user, "password": uuid})
         for port, uuid in entry.exits.items():
             user = f"{device_id}-{port}"
-            vless_users.append({"name": user, "uuid": uuid})
+            vless_users.append({"name": user, "uuid": uuid, "flow": "xtls-rprx-vision"})
             password_users.append({"name": user, "password": uuid})
 
     inbounds: list[dict[str, object]] = [
@@ -31,6 +31,7 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
             "tag": "reality",
             "listen": "0.0.0.0",
             "listen_port": hop.vless_port,
+            "tcp_fast_open": True,
             "users": vless_users,
             "tls": {
                 "enabled": True,
@@ -52,6 +53,7 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
                 "tag": "anytls",
                 "listen": "0.0.0.0",
                 "listen_port": hop.anytls_port,
+                "tcp_fast_open": True,
                 "users": password_users,
                 "tls": ip_tls,
             }
@@ -64,6 +66,7 @@ def relay(hop: Hop, state: State) -> dict[str, object]:
                 "listen": "0.0.0.0",
                 "listen_port": hop.hy2_port,
                 "ignore_client_bandwidth": True,
+                "obfs": {"type": "salamander", "password": state.hy2_obfs},
                 "users": password_users,
                 "tls": ip_tls,
             }
@@ -136,6 +139,8 @@ def caddyfile(hop: Hop, state: State) -> str:
 
 https://{hop.address}:{hop.subscription_port} {{
     bind {hop.address}
+    header -Server
+    header X-Robots-Tag "noindex, nofollow"
     tls {{
         issuer acme https://acme-v02.api.letsencrypt.org/directory {{
             profile shortlived
@@ -143,8 +148,9 @@ https://{hop.address}:{hop.subscription_port} {{
         }}
     }}
     root * {ROOT}/current/public
-    @ping path /ping
+    @ping path /r/{state.assets_token}/ping
     handle @ping {{
+        header Cache-Control "no-store"
         respond 204
     }}
     @private path {paths}
@@ -152,12 +158,14 @@ https://{hop.address}:{hop.subscription_port} {{
         header Cache-Control "no-store"
         file_server
     }}
-    @rules path /rules/*
+    @rules path /r/{state.assets_token}/rules/*
     handle @rules {{
+        uri strip_prefix /r/{state.assets_token}
+        header Cache-Control "no-store"
         file_server
     }}
     handle {{
-        respond "Not found" 404
+        respond 404
     }}
 }}
 """
@@ -168,9 +176,55 @@ def firewall() -> str:
 table inet vps_hop {{
   chain output {{
     type filter hook output priority filter; policy accept;
+    meta skuid {{ "vps-hop-relay", "vps-hop-sub" }} ip daddr {{ 127.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }} reject
+    meta skuid {{ "vps-hop-relay", "vps-hop-sub" }} ip6 daddr {{ ::1/128, fc00::/7, fe80::/10 }} reject
 {queue_rules()}  }}
 }}
 """
+
+
+def host_ingress(hop: Hop) -> str:
+    tcp_ports = {hop.http_challenge_port, hop.vless_port, hop.subscription_port}
+    if hop.anytls_port is not None:
+        tcp_ports.add(hop.anytls_port)
+    tcp_list = ", ".join(str(port) for port in sorted(tcp_ports))
+    udp_rule = (
+        f"    meta nfproto ipv4 udp dport {hop.hy2_port} accept\n"
+        if hop.hy2_port is not None
+        else ""
+    )
+    return f"""destroy table inet vps_hop_input
+table inet vps_hop_input {{
+  chain input {{
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto {{ icmp, ipv6-icmp }} accept
+    udp sport 67 udp dport 68 accept
+    tcp dport 22 ct state new meter ssh_v4 {{ ip saddr limit rate over 6/minute burst 10 packets }} drop
+    tcp dport 22 ct state new meter ssh_v6 {{ ip6 saddr limit rate over 6/minute burst 10 packets }} drop
+    tcp dport 22 accept
+    meta nfproto ipv4 tcp dport {{ {tcp_list} }} accept
+{udp_rule}  }}
+}}
+"""
+
+
+def sshd_hardening() -> str:
+    return (
+        "PermitRootLogin prohibit-password\n"
+        "PasswordAuthentication no\n"
+        "KbdInteractiveAuthentication no\n"
+        "PubkeyAuthentication yes\n"
+        "X11Forwarding no\n"
+        "AllowAgentForwarding no\n"
+        "MaxAuthTries 3\n"
+        "LoginGraceTime 30\n"
+        "MaxStartups 10:30:60\n"
+        "ClientAliveInterval 60\n"
+        "ClientAliveCountMax 3\n"
+    )
 
 
 def build(
@@ -180,22 +234,31 @@ def build(
     directory = snapshot or rules.bundled()
     catalog = rules.local_catalog(directory)
     release = catalog.read(directory)
-    release[f"public/rules/{hop.name}-mobile-transit.js"] = subscriptions.mobile_transit_script(hop)
+    release[f"public/rules/{hop.name}-mobile-transit.js"] = subscriptions.mobile_transit_script(
+        hop, state
+    )
     release[f"public/rules/{hop.name}-mobile-transit.plugin"] = subscriptions.mobile_transit_module(
-        hop
+        hop, state
     )
     release["relay.json"] = (json.dumps(relay(hop, state), indent=2) + "\n").encode()
     release["Caddyfile"] = caddyfile(hop, state).encode()
     release["syn.json"] = (json.dumps(queue_config(), indent=2) + "\n").encode()
     release["vps-hop.nft"] = firewall().encode()
+    release["host-ingress.nft"] = host_ingress(hop).encode()
+    release["sshd-hardening.conf"] = sshd_hardening().encode()
     clients: dict[str, bytes] = {
-        f"{hop.name}-airport-override.js": subscriptions.transit_override(hop)
+        f"{hop.name}-airport-override.js": subscriptions.transit_override(hop, state),
+        f"{hop.name}-mobile-transit-module-url.txt": (
+            f"{subscriptions.assets_origin(hop, state)}/rules/{hop.name}-mobile-transit.plugin\n"
+        ).encode(),
     }
     urls: dict[str, dict[str, str]] = {}
     for device in hop.devices:
         token = state.devices[device.id].subscription
         proxies, direct_names, exit_names = subscriptions.nodes(hop, state, device)
-        profile = subscriptions.mihomo(hop, device, proxies, direct_names, exit_names, catalog)
+        profile = subscriptions.mihomo(
+            hop, state, device, proxies, direct_names, exit_names, catalog
+        )
         base = f"public/s/{token}"
         release[f"{base}/mihomo.yaml"] = yaml.safe_dump(
             profile, sort_keys=False, allow_unicode=True

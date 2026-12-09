@@ -26,6 +26,7 @@ RELAY = "vps-hop-relay"
 SUBSCRIPTIONS = "vps-hop-subscriptions"
 NETWORK = "vps-hop-network"
 SYN = "vps-hop-syn"
+INGRESS = "vps-hop-ingress"
 CERT_SYNC = "vps-hop-cert-sync"
 TIMER = "vps-hop-rollback"
 SERVICES = (NETWORK, SYN, RELAY, SUBSCRIPTIONS)
@@ -216,6 +217,8 @@ def validate(source: Path, root: Path, manifest: HopManifest) -> None:
             runtime / "caddy", "validate", "--adapter", "caddyfile", "--config", caddyfile, env=env
         )
     command("nft", "-c", "-f", source / "vps-hop.nft")
+    if (source / "host-ingress.nft").is_file():
+        command("nft", "-c", "-f", source / "host-ingress.nft")
 
 
 def install(source: Path, stage: Path, files: dict[str, str]) -> None:
@@ -276,8 +279,8 @@ def apply(source: Path, root: Path, seconds: int = 300) -> str:
         pending = root / "pending.json"
         if pending.exists():
             raise ValueError("confirm or roll back the pending release first")
-        validate(source, root, manifest)
         register_users()
+        validate(source, root, manifest)
         root.chmod(0o711)
         current = root / "current"
         previous = current.resolve().name if current.exists() else None
@@ -336,6 +339,55 @@ def confirm(root: Path) -> None:
 def network(root: Path) -> None:
     command("nft", "-f", root / "current/vps-hop.nft")
     appearance.configure()
+
+
+def harden_host(source: Path, root: Path) -> None:
+    """Install portable SSH hardening, ingress nftables, and unattended-upgrade policy."""
+    source, root = source.resolve(), root.resolve()
+    load_release(source)
+    sshd_source = source / "sshd-hardening.conf"
+    if not sshd_source.is_file():
+        raise ValueError("release does not include sshd-hardening.conf")
+    sshd_target = Path("/etc/ssh/sshd_config.d/60-vps-hop-hardening.conf")
+    sshd_target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(sshd_target, sshd_source.read_bytes(), mode=0o644)
+    try:
+        command("sshd", "-t")
+    except RuntimeError:
+        sshd_target.unlink(missing_ok=True)
+        raise
+    if command("systemctl", "reload", "ssh", check=False).returncode != 0:
+        command("systemctl", "reload", "sshd")
+
+    ingress_source = source / "host-ingress.nft"
+    if not ingress_source.is_file():
+        raise ValueError("release does not include host-ingress.nft")
+    command("nft", "-c", "-f", ingress_source)
+    root.mkdir(mode=0o711, parents=True, exist_ok=True)
+    ingress_target = root / "host-ingress.nft"
+    atomic_write(ingress_target, ingress_source.read_bytes(), mode=0o640)
+    unit = (
+        "[Unit]\n"
+        "Description=VPS hop host ingress firewall\n"
+        "After=nftables.service\n\n"
+        "[Service]\n"
+        "Type=oneshot\n"
+        "RemainAfterExit=yes\n"
+        f"ExecStart=/usr/sbin/nft -f {ingress_target}\n\n"
+        "[Install]\n"
+        "WantedBy=multi-user.target\n"
+    )
+    atomic_write(Path(f"/etc/systemd/system/{INGRESS}.service"), unit.encode(), mode=0o644)
+    command("systemctl", "daemon-reload")
+    command("systemctl", "enable", "--now", f"{INGRESS}.service")
+
+    apt_dir = Path("/etc/apt/apt.conf.d")
+    if apt_dir.is_dir():
+        atomic_write(
+            apt_dir / "51vps-hop-unattended",
+            b'Unattended-Upgrade::Automatic-Reboot "false";\n',
+            mode=0o644,
+        )
 
 
 def status(root: Path) -> dict[str, object]:

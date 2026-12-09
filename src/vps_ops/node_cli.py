@@ -10,7 +10,7 @@ from . import hop_node, runtime
 def main() -> None:
     parser = argparse.ArgumentParser(prog="vps-hop-node")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("apply", "check"):
+    for name in ("apply", "check", "harden-host"):
         command = commands.add_parser(name)
         command.add_argument("--bundle", type=Path, required=True)
         if name == "apply":
@@ -28,6 +28,8 @@ def main() -> None:
                 digest, manifest = hop_node.load_release(args.bundle)
                 hop_node.validate(args.bundle.resolve(), root, manifest)
                 print(digest)
+            case "harden-host":
+                hop_node.harden_host(args.bundle, root)
             case "apply":
                 print(hop_node.apply(args.bundle, root, args.rollback_seconds))
             case "confirm":

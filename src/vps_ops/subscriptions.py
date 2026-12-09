@@ -44,6 +44,10 @@ def primary_protocol(hop: Hop) -> str:
     return "vless"
 
 
+def assets_origin(hop: Hop, state: State) -> str:
+    return f"{hop.origin}/r/{state.assets_token}"
+
+
 def make_node(
     hop: Hop, state: State, device: HopDevice, protocol: str, name: str, secret: str, udp: bool
 ) -> dict[str, object]:
@@ -73,6 +77,8 @@ def make_node(
             "server": server,
             "port": hop.hy2_port,
             "password": secret,
+            "obfs": "salamander",
+            "obfs-password": state.hy2_obfs,
             "udp": udp,
             "skip-cert-verify": False,
         }
@@ -82,6 +88,7 @@ def make_node(
         "server": server,
         "port": hop.vless_port,
         "uuid": secret,
+        "flow": "xtls-rprx-vision",
         "tls": True,
         "udp": udp,
         "packet-encoding": "xudp",
@@ -152,12 +159,14 @@ def campus_names(wildcard: str) -> list[str]:
 
 def mihomo(
     hop: Hop,
+    state: State,
     device: HopDevice,
     proxies: list[dict[str, object]],
     direct_names: list[str],
     exit_names: list[str],
     catalog: rules.Catalog,
 ) -> dict[str, object]:
+    assets = assets_origin(hop, state)
     route = ["IP-CIDR6,::/0,REJECT,no-resolve", *shared_rules(hop)]
     providers: dict[str, dict[str, object]] = {}
     for name, group in provider_order(RULE_GROUPS).items():
@@ -169,7 +178,7 @@ def mihomo(
             "type": "http",
             "behavior": record.behavior,
             "format": record.format,
-            "url": f"{hop.origin}/rules/{record.file}",
+            "url": f"{assets}/rules/{record.file}",
             "path": f"./{hop.name}-rules/{record.file}",
             "interval": 86400,
             "proxy": "Updates",
@@ -188,7 +197,7 @@ def mihomo(
                     "name": name,
                     "type": "fallback",
                     "proxies": [f"{item.name} · HY2", item.name, f"{item.name} · VLESS"],
-                    "url": f"{hop.origin}/ping",
+                    "url": f"{assets}/ping",
                     "expected-status": "204",
                     "interval": 60,
                     "timeout": 4000,
@@ -221,6 +230,9 @@ def mihomo(
         "ipv6": False,
         "allow-lan": False,
         "mixed-port": 7890,
+        "tcp-concurrent": True,
+        "unified-delay": True,
+        "global-client-fingerprint": "chrome",
         "hosts": dict.fromkeys(LOCAL_LOGIN_HOSTS, "127.0.0.1"),
         "tun": {
             "enable": device.platform != "windows",
@@ -244,7 +256,7 @@ def mihomo(
             "direct-nameserver": ["https://223.5.5.5/dns-query#DIRECT"],
             "direct-nameserver-follow-policy": True,
             "nameserver": ["https://1.1.1.1/dns-query#DNS", "https://9.9.9.9/dns-query#DNS"],
-            "proxy-server-nameserver": ["https://1.1.1.1/dns-query#DNS"],
+            "proxy-server-nameserver": ["https://223.5.5.5/dns-query#DIRECT"],
         },
         "sniffer": {
             "enable": True,
@@ -267,6 +279,7 @@ def share_links(hop: Hop, state: State, proxies: list[dict[str, object]]) -> byt
     vless_query = urlencode(
         {
             "encryption": "none",
+            "flow": "xtls-rprx-vision",
             "security": "reality",
             "type": "tcp",
             "sni": hop.reality.sni,
@@ -275,6 +288,7 @@ def share_links(hop: Hop, state: State, proxies: list[dict[str, object]]) -> byt
             "sid": state.short_id,
         }
     )
+    hy2_query = urlencode({"obfs": "salamander", "obfs-password": state.hy2_obfs, "insecure": "0"})
     links: list[str] = []
     for node in proxies:
         kind = node["type"]
@@ -285,7 +299,7 @@ def share_links(hop: Hop, state: State, proxies: list[dict[str, object]]) -> byt
             )
         elif kind == "hysteria2":
             links.append(
-                f"hysteria2://{node['password']}@{hop.address}:{node['port']}?insecure=0#{label}"
+                f"hysteria2://{node['password']}@{hop.address}:{node['port']}?{hy2_query}#{label}"
             )
         else:
             links.append(
@@ -303,12 +317,13 @@ def shadowrocket(
     catalog: rules.Catalog,
 ) -> bytes:
     token = state.devices[device.id].subscription
+    assets = assets_origin(hop, state)
     route = ["IP-CIDR,::/0,REJECT,no-resolve", *shared_rules(hop)]
     for name, group in provider_order(SHADOWROCKET_GROUPS).items():
         if name == "ChinaMax":
             route.extend(domestic_app_fallback())
         if (record := catalog.shadowrocket.get(name)) is not None:
-            route.append(f"RULE-SET,{hop.origin}/rules/{record.file},{group}")
+            route.append(f"RULE-SET,{assets}/rules/{record.file},{group}")
     choices = policy(hop, direct_names, exit_names, route, mihomo_mode=False)
     lines = [
         "[General]",
@@ -338,9 +353,9 @@ def shadowrocket(
     return "\n".join(lines).encode()
 
 
-def transit_override(hop: Hop) -> bytes:
+def transit_override(hop: Hop, state: State) -> bytes:
     """Client-local Mihomo JS override (Clash Verge / FlClash) injecting an airport provider."""
-    ping = f"{hop.origin}/ping"
+    ping = f"{assets_origin(hop, state)}/ping"
     auto = f"{hop.transit}-Auto"
     measured = f"{hop.transit}-Measured"
     latency = f"{hop.transit}-Latency"
@@ -447,18 +462,20 @@ function main(config) {{
 """.encode()
 
 
-def mobile_transit_script(hop: Hop) -> bytes:
+def mobile_transit_script(hop: Hop, state: State) -> bytes:
     source = files("vps_ops").joinpath("assets/mobile_transit.js").read_text(encoding="utf-8")
     return (
         source.replace("__TRANSIT_NAME__", json.dumps(hop.transit, ensure_ascii=False))
-        .replace("__PROBE_URL__", json.dumps(f"{hop.origin}/rules/loyal-direct.yaml"))
+        .replace(
+            "__PROBE_URL__", json.dumps(f"{assets_origin(hop, state)}/rules/loyal-direct.yaml")
+        )
         .encode()
     )
 
 
-def mobile_transit_module(hop: Hop) -> bytes:
-    digest = hashlib.sha256(mobile_transit_script(hop)).hexdigest()[:16]
-    script = f"{hop.origin}/rules/{hop.name}-mobile-transit.js?sha256={digest}"
+def mobile_transit_module(hop: Hop, state: State) -> bytes:
+    digest = hashlib.sha256(mobile_transit_script(hop, state)).hexdigest()[:16]
+    script = f"{assets_origin(hop, state)}/rules/{hop.name}-mobile-transit.js?sha256={digest}"
     return (
         f"#!name={hop.label} 中转测速\n"
         f"#!desc=根据下载速度选择 {hop.label} 的中转线路；需要启用 HTTPS Decryption 并信任证书\n\n"

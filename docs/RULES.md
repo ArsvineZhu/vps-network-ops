@@ -6,7 +6,7 @@ Alice 的 Mihomo 和 Shadowrocket 完整订阅使用同一套分组。`DIRECT` �
 
 Windows 的每个 ISP 出口提供 `AUTO` 选项：优先使用直连 Alice 的 HY2，连接不可用时依次回退到经所选中转的 AnyTLS 和直连 Alice 的 VLESS，三个入口使用同一固定出口 IP。手机订阅保留现有中转选择。
 
-`Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、常见局域网域名与私有 IPv4 地址默认直连；校园和局域网域名使用系统 DNS。Mihomo 的其他直连域名通过本地加密 DNS 解析，代理流量的公共 DNS 默认通过 Alice。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
+`Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、常见局域网域名与私有 IPv4 地址默认直连；校园和局域网域名使用系统 DNS。Mihomo 的其他直连域名以及代理节点域名解析均通过本地加密 DNS（`223.5.5.5`）解析以贴合近端入口 GeoDNS，代理流量的公共 DNS 默认通过 Alice。STUN 主机和常见隐私检测站点固定经 `Proxy` 出口。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
 
 ## 应用规则
 
@@ -23,7 +23,7 @@ Windows 的每个 ISP 出口提供 `AUTO` 选项：优先使用直连 Alice 的 
 
 Mihomo 对没有域名的连接从 HTTP、TLS 或 QUIC 提取主机名并用于分组，同时保留原始目的地址。解析不到主机名时继续使用 IP 与后续规则。小火箭使用客户端的 DNS 和连接记录核对实际命中的主机。
 
-Mihomo 的应用规则集只用现有目标 IP 匹配网段，避免为了检查无关网段提前查询 DNS；未命中域名规则时，国内 GeoIP 仍可解析目标再决定线路。
+Mihomo 的应用规则集和 `loyal-proxy` 只用现有目标 IP 或域名匹配，避免在已知代理域名上提前阻塞远程 DNS；未命中前述规则时，国内 GeoIP 仍可解析目标再决定线路。
 
 ## 规则来源与更新
 

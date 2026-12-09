@@ -7,6 +7,8 @@ from .routing import (
     COMMUNITY_PROVIDERS,
     LOCAL_APP_GROUPS,
     LOCAL_LOGIN_NAMES,
+    PROXY_DIAGNOSTIC_DOMAINS,
+    STUN_HOSTS,
     service_rules,
 )
 
@@ -344,7 +346,11 @@ def provider_order(groups: Mapping[str, Sequence[str]]) -> dict[str, str]:
         sorted(
             assignments.items(),
             key=lambda item: (
-                1 if item[0].casefold() in {"github", "steam-cn"} else priority.get(item[1], 3)
+                6
+                if item[0] == "geoip-cn"
+                else 1
+                if item[0].casefold() in {"github", "steam-cn"}
+                else priority.get(item[1], 3)
             ),
         )
     )
@@ -355,6 +361,8 @@ def domain_rules() -> Iterator[str]:
     yield from (f"DOMAIN,{host},LAN" for host in LOCAL_LOGIN_NAMES)
     yield from (f"DOMAIN,{host},Campus" for host in CAMPUS_PROBES)
     yield from (f"DOMAIN-SUFFIX,{domain},Campus" for domain in CAMPUS_SUFFIXES)
+    yield from (f"DOMAIN,{host},Proxy" for host in STUN_HOSTS)
+    yield from (f"DOMAIN-SUFFIX,{domain},Proxy" for domain in PROXY_DIAGNOSTIC_DOMAINS)
     remapped = {domain: group for group, domains in FAMILY_DOMAINS.items() for domain in domains}
     seen: set[tuple[str, str]] = set()
     for rule in service_rules():

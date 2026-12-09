@@ -165,7 +165,7 @@ def test_run_round_closes_stale_transit_only_when_switching(tmp_path, monkeypatc
         def provider(self) -> transit.Provider:
             return transit.Provider(
                 proxies=[proxy("current", 120), proxy("fast", 150)],
-                testUrl="https://example.com/ping",
+                testUrl="https://example.com/r/tok123/ping",
             )
 
         def select(self, group: str, name: str) -> None:
@@ -176,10 +176,17 @@ def test_run_round_closes_stale_transit_only_when_switching(tmp_path, monkeypatc
             return 2
 
     speeds = {"current": 1.0, "fast": 0.2, "DIRECT": 3.0}
+    seen_paths: list[str] = []
 
     def fake_probe(
-        _controller: transit.Controller, _transit: str, name: str, _origin: str, _port: int
+        _controller: transit.Controller,
+        _transit: str,
+        name: str,
+        _origin: str,
+        _port: int,
+        probe_path: str = transit.PROBE_PATH,
     ) -> transit.Measurement:
+        seen_paths.append(probe_path)
         return transit.Measurement(name, speeds[name], transit.PROBE_BYTES, cold_seconds=1.0)
 
     config = tmp_path / "config.yaml"
@@ -188,6 +195,7 @@ def test_run_round_closes_stale_transit_only_when_switching(tmp_path, monkeypatc
     monkeypatch.setattr(transit, "probe", fake_probe)
 
     transit.run_round(config, "Alice-Transit", transit.PROBE_PORT, 0)
+    assert seen_paths[0] == "/r/tok123/rules/loyal-direct.yaml"
     assert FakeController.instances[-1].selected == [("Alice-Transit-Measured", "fast")]
     assert FakeController.instances[-1].closed_calls == [("Alice-Transit", "fast")]
 

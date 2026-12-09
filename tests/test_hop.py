@@ -8,7 +8,7 @@ import subprocess
 import pytest
 import yaml
 
-from vps_ops import hop, hop_config, subscriptions
+from vps_ops import appearance, hop, hop_config, subscriptions
 from vps_ops.appearance import IOS, LINUX, WINDOWS
 
 
@@ -42,8 +42,14 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
 
     relay = json.loads(release["relay.json"])
     assert {ib["type"] for ib in relay["inbounds"]} == {"vless", "anytls", "hysteria2"}
+    vless = next(inbound for inbound in relay["inbounds"] if inbound["type"] == "vless")
+    assert vless["tcp_fast_open"] is True
+    assert all(user["flow"] == "xtls-rprx-vision" for user in vless["users"])
+    anytls = next(inbound for inbound in relay["inbounds"] if inbound["type"] == "anytls")
+    assert anytls["tcp_fast_open"] is True
     hy2 = next(inbound for inbound in relay["inbounds"] if inbound["type"] == "hysteria2")
     assert hy2["ignore_client_bandwidth"] and "down_mbps" not in hy2 and "up_mbps" not in hy2
+    assert hy2["obfs"] == {"type": "salamander", "password": state.hy2_obfs}
     assert relay["dns"]["cache_capacity"] == 4096
     marks = {o["tag"]: o["routing_mark"] for o in relay["outbounds"] if o["type"] == "direct"}
     assert marks == {
@@ -58,13 +64,35 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
     assert relay["route"]["rules"][0] == {"ip_version": 6, "action": "reject"}
     nft = release["vps-hop.nft"].decode()
     assert "chain output" in nft and "chain input" not in nft
+    assert 'meta skuid { "vps-hop-relay", "vps-hop-sub" } ip daddr' in nft
+    assert 'meta skuid { "vps-hop-relay", "vps-hop-sub" } ip6 daddr' in nft
     assert {profile["mark"] for profile in json.loads(release["syn.json"])["profiles"]} == {
         WINDOWS.mark,
         IOS.mark,
     }
     assert f"{WINDOWS.mark:#x}" in nft and f"{IOS.mark:#x}" in nft
     assert f"{LINUX.mark:#x}" not in nft
-    assert "@ping path /ping" in release["Caddyfile"].decode()
+    caddy = release["Caddyfile"].decode()
+    assert f"@ping path /r/{state.assets_token}/ping" in caddy
+    assert f"@rules path /r/{state.assets_token}/rules/*" in caddy
+    assert "header -Server" in caddy
+    assert "respond 404" in caddy
+    ingress = release["host-ingress.nft"].decode()
+    assert "table inet vps_hop_input" in ingress
+    assert "ct state invalid drop" in ingress
+    assert "meter ssh_v4" in ingress and "meter ssh_v6" in ingress
+    assert "tcp dport { 80, 61020, 61672, 62417 } accept" in ingress
+    assert "udp dport 63829 accept" in ingress
+    sshd = release["sshd-hardening.conf"].decode()
+    assert "PermitRootLogin prohibit-password" in sshd
+    assert "X11Forwarding no" in sshd
+    sysctl = appearance.sysctl_config()
+    assert "net.ipv4.tcp_rmem = 4096 262144 33554432" in sysctl
+    assert "net.core.rmem_max = 16777216" in sysctl
+    assert "net.ipv4.tcp_slow_start_after_idle = 0" in sysctl
+    assert "net.ipv4.tcp_fastopen = 2" in sysctl
+    assert "net.ipv4.conf.all.rp_filter = 2" in sysctl
+    assert "kernel.kptr_restrict = 2" in sysctl
 
     for device_id, expected_first, min_idle in (
         ("pc", "Alice-Direct · Windows", 2),
@@ -74,11 +102,17 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         token = state.devices[device_id].subscription
         profile = yaml.safe_load(release[f"public/s/{token}/mihomo.yaml"])
         assert profile["ipv6"] is False and profile["dns"]["ipv6"] is False
+        assert profile["tcp-concurrent"] is True
+        assert profile["unified-delay"] is True
+        assert profile["global-client-fingerprint"] == "chrome"
         assert profile["rules"][0] == "IP-CIDR6,::/0,REJECT,no-resolve"
+        assert "DOMAIN-SUFFIX,cleanip.io,Proxy" in profile["rules"]
+        assert "DOMAIN,stun.l.google.com,Proxy" in profile["rules"]
         assert "IP-CIDR,153.61.224.0/22,Claude,no-resolve" in profile["rules"]
         assert "DOMAIN-SUFFIX,searchgpt.com,OpenAI" in profile["rules"]
         assert "DOMAIN-SUFFIX,qanything.ai,Domestic-AI" in profile["rules"]
         assert profile["dns"]["direct-nameserver"] == ["https://223.5.5.5/dns-query#DIRECT"]
+        assert profile["dns"]["proxy-server-nameserver"] == ["https://223.5.5.5/dns-query#DIRECT"]
         assert profile["dns"]["direct-nameserver-follow-policy"] is True
         for network in ("10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16"):
             assert f"IP-CIDR,{network},LAN,no-resolve" in profile["rules"]
@@ -97,6 +131,8 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
             profile["rules"].index("RULE-SET,cn-tencent-video,Domestic-Video,no-resolve")
             < (profile["rules"].index("DOMAIN-SUFFIX,qq.com,Domestic-Apps"))
             < profile["rules"].index("RULE-SET,loyal-direct,Domestic")
+            < profile["rules"].index("RULE-SET,loyal-proxy,Proxy")
+            < profile["rules"].index("RULE-SET,geoip-cn,Domestic")
         )
         assert "RULE-SET,bm-iqiyi,Domestic-Video,no-resolve" in profile["rules"]
         assert "RULE-SET,cn-wechat,Domestic-Apps,no-resolve" in profile["rules"]
@@ -138,15 +174,21 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         hy2_node = next(p for p in profile["proxies"] if p["name"] == f"{expected_first} · HY2")
         assert "dialer-proxy" not in hy2_node
         assert "up" not in hy2_node and "down" not in hy2_node
+        assert hy2_node["obfs"] == "salamander"
+        assert hy2_node["obfs-password"] == state.hy2_obfs
         vless_node = next(p for p in profile["proxies"] if p["name"] == f"{expected_first} · VLESS")
         assert "dialer-proxy" not in vless_node
+        assert vless_node["flow"] == "xtls-rprx-vision"
         exit_vless_node = next(p for p in profile["proxies"] if p["name"] == "US-1 · VLESS")
         assert "dialer-proxy" not in exit_vless_node
+        assert exit_vless_node["flow"] == "xtls-rprx-vision"
 
         links = base64.b64decode(release[f"public/s/{token}/shadowrocket"]).decode().splitlines()
         assert any(link.startswith("anytls://") for link in links)
-        assert any(link.startswith("hysteria2://") for link in links)
-        assert any(link.startswith("vless://") for link in links)
+        assert any(link.startswith("hysteria2://") and "obfs=salamander" in link for link in links)
+        assert any(
+            link.startswith("vless://") and "flow=xtls-rprx-vision" in link for link in links
+        )
         sr = release[f"public/s/{token}/shadowrocket.conf"].decode()
         assert f"Alice-Direct = select,{expected_first}," in sr
         assert "DOMAIN-SUFFIX,grokusercontent.com,X" in sr
@@ -156,7 +198,7 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         assert "IP-CIDR,100.64.0.0/10,LAN,no-resolve" in sr
 
     override = clients["slc-airport-override.js"].decode()
-    assert "https://198.51.100.10:61672/ping" in override
+    assert f"https://198.51.100.10:61672/r/{state.assets_token}/ping" in override
     assert 'proxies: ["DIRECT"]' in override
     assert '"expected-status": "204"' in override
     assert "Alice-Transit-Auto" in override
@@ -165,12 +207,22 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
     assert 'cron "0 * * * *"' in module
     assert "HTTPS Decryption" in module
     assert "[Panel]" in module
-    assert "https://198.51.100.10:61672/rules/slc-mobile-transit.js" in module
+    assert (
+        f"https://198.51.100.10:61672/r/{state.assets_token}/rules/slc-mobile-transit.js" in module
+    )
     assert "?sha256=" in module
     assert "force-http-engine-hosts = alice-transit.invalid:80" in module
     assert "http-request ^http://alice-transit\\.invalid/measure$" in module
     assert 'const transit = "Alice-Transit"' in script
-    assert 'const probeUrl = "https://198.51.100.10:61672/rules/loyal-direct.yaml"' in script
+    assert (
+        f'const probeUrl = "https://198.51.100.10:61672/r/{state.assets_token}/rules/loyal-direct.yaml"'
+        in script
+    )
+    assert "slc-mobile-transit-module-url.txt" in clients
+    assert (
+        f"/r/{state.assets_token}/rules/slc-mobile-transit.plugin"
+        in clients["slc-mobile-transit-module-url.txt"].decode()
+    )
     assert "subscriptions.json" in clients
 
     # Remove a device from the active inventory while retaining its private state.
@@ -207,7 +259,10 @@ def test_transit_probe_uses_the_same_alice_entry_as_user_traffic() -> None:
         }
     )
     script = (
-        subscriptions.transit_override(spec)
+        subscriptions.transit_override(
+            spec,
+            hop_config.State(private_key="k", public_key="p", short_id="s", assets_token="tok"),
+        )
         .decode()
         .replace("https://替换为你的机场订阅链接", "https://example.com/sub")
     )

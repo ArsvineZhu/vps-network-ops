@@ -212,7 +212,14 @@ def candidates(
     return chosen
 
 
-def probe(controller: Controller, transit: str, name: str, origin: str, port: int) -> Measurement:
+def probe(
+    controller: Controller,
+    transit: str,
+    name: str,
+    origin: str,
+    port: int,
+    probe_path: str = PROBE_PATH,
+) -> Measurement:
     controller.select(f"{transit}-Probe", name)
     target = urlsplit(origin)
     if target.scheme != "https" or target.hostname is None:
@@ -228,7 +235,7 @@ def probe(controller: Controller, transit: str, name: str, origin: str, port: in
             deadline = start + 12
             connection.request(
                 "GET",
-                PROBE_PATH,
+                probe_path,
                 headers={
                     "Range": f"bytes=0-{size - 1}",
                     "Accept-Encoding": "identity",
@@ -290,9 +297,10 @@ def run_round(config_path: Path, transit: str, port: int, round_index: int) -> N
         return
     provider = controller.provider()
     target = urlsplit(provider.test_url)
-    if target.scheme != "https" or target.hostname is None or target.path != "/ping":
+    if target.scheme != "https" or target.hostname is None or not target.path.endswith("/ping"):
         raise ValueError("Airport health-check URL is not an Alice HTTPS /ping endpoint")
     origin = f"https://{target.netloc}"
+    probe_path = f"{target.path.removesuffix('/ping')}{PROBE_PATH}"
     selected = candidates(probe_group.all, provider, direct, measured.now, round_index)
     if not selected:
         raise RuntimeError("No transit candidates are available")
@@ -300,7 +308,7 @@ def run_round(config_path: Path, transit: str, port: int, round_index: int) -> N
     samples: list[Measurement] = []
     for name in selected:
         try:
-            sample = probe(controller, transit, name, origin, port)
+            sample = probe(controller, transit, name, origin, port, probe_path)
         except (OSError, TimeoutError, http.client.HTTPException, RuntimeError) as exc:
             LOG.info("Transit %s failed: %s", name, exc)
             continue

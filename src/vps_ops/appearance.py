@@ -8,15 +8,49 @@ orders the SYN options and drops the timestamp offer where the target stack send
 import json
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
+
+from .files import atomic_write
 
 QUEUE = 31909
 MARK_MASK = 0xFF0000
 TABLE_BASE = 7300
 MSS = 1460
 MIN_IPV6_MSS = 1220
-# A 256 KiB default receive buffer backs a 65535-byte SYN window, and the 32 MiB maximum
-# lets a route window clamp select any scale up to 9 regardless of tcp_adv_win_scale.
-TCP_RMEM = "4096 262144 33554432"
+# Keep 256 KiB default / 32 MiB max TCP rmem so route clamps can select windows and scales
+# up to 9 independently of tcp_adv_win_scale, alongside QUIC/TCP buffers and host hardening.
+SYSCTL_PATH = Path("/etc/sysctl.d/90-vps-hop.conf")
+SYSCTL_SETTINGS: tuple[tuple[str, str], ...] = (
+    ("net.core.default_qdisc", "fq"),
+    ("net.ipv4.tcp_congestion_control", "bbr"),
+    ("net.core.rmem_max", "16777216"),
+    ("net.core.wmem_max", "16777216"),
+    ("net.core.rmem_default", "262144"),
+    ("net.core.wmem_default", "262144"),
+    ("net.ipv4.tcp_rmem", "4096 262144 33554432"),
+    ("net.ipv4.tcp_wmem", "4096 65536 16777216"),
+    ("net.ipv4.udp_rmem_min", "16384"),
+    ("net.ipv4.udp_wmem_min", "16384"),
+    ("net.core.netdev_max_backlog", "16384"),
+    ("net.ipv4.tcp_slow_start_after_idle", "0"),
+    ("net.ipv4.tcp_mtu_probing", "1"),
+    ("net.ipv4.tcp_fastopen", "2"),
+    ("net.ipv4.tcp_notsent_lowat", "131072"),
+    ("net.ipv4.conf.all.rp_filter", "2"),
+    ("net.ipv4.conf.default.rp_filter", "2"),
+    ("net.ipv4.conf.all.accept_redirects", "0"),
+    ("net.ipv4.conf.default.accept_redirects", "0"),
+    ("net.ipv6.conf.all.accept_redirects", "0"),
+    ("net.ipv6.conf.default.accept_redirects", "0"),
+    ("net.ipv4.conf.all.send_redirects", "0"),
+    ("net.ipv4.conf.default.send_redirects", "0"),
+    ("net.ipv4.conf.all.accept_source_route", "0"),
+    ("net.ipv6.conf.all.accept_source_route", "0"),
+    ("net.ipv4.icmp_echo_ignore_broadcasts", "1"),
+    ("net.ipv4.tcp_syncookies", "1"),
+    ("kernel.kptr_restrict", "2"),
+    ("net.core.bpf_jit_harden", "2"),
+)
 OPTION_KINDS = {"mss": 2, "ws": 3, "sack": 4, "timestamp": 8}
 
 
@@ -147,10 +181,17 @@ def queue_config() -> dict[str, object]:
     }
 
 
+def sysctl_config() -> str:
+    return "".join(f"{key} = {value}\n" for key, value in SYSCTL_SETTINGS)
+
+
 def configure() -> None:
     """Install dedicated rules for relay marks without changing the host default route."""
     routes = {family: default_route(family) for family in (4, 6)}
-    run("sysctl", "-q", "-w", f"net.ipv4.tcp_rmem={TCP_RMEM}")
+    if SYSCTL_PATH.parent.is_dir():
+        atomic_write(SYSCTL_PATH, sysctl_config().encode(), mode=0o644)
+    for key, value in SYSCTL_SETTINGS:
+        run("sysctl", "-q", "-w", f"{key}={value}")
     for item in APPEARANCES.values():
         priority = str(item.table)
         mark = f"{item.mark:#x}/{MARK_MASK:#x}"

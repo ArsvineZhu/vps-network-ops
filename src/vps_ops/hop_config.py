@@ -100,6 +100,8 @@ class State(Model):
     private_key: str
     public_key: str
     short_id: str
+    hy2_obfs: str = ""
+    assets_token: str = ""
     devices: dict[str, DeviceState] = Field(default_factory=dict)
 
 
@@ -121,6 +123,10 @@ def load(directory: Path) -> tuple[Hop, State]:
             short_id=secrets.token_hex(8),
         )
     original = state.model_dump_json()
+    if not state.hy2_obfs:
+        state.hy2_obfs = secrets.token_urlsafe(24)
+    if not state.assets_token:
+        state.assets_token = secrets.token_urlsafe(24)
     for device in hop.devices:
         entry = state.devices.setdefault(
             device.id, DeviceState(subscription=secrets.token_urlsafe(32), direct={}, exits={})
