@@ -134,9 +134,14 @@ def test_hop_build_offers_anytls_hy2_vless_and_selectable_appearances(tmp_path) 
         assert first_node["type"] == "anytls"
         assert first_node["dialer-proxy"] == "Alice-Transit"
         assert first_node["min-idle-session"] == min_idle
+        assert first_node["idle-session-timeout"] == 60
         hy2_node = next(p for p in profile["proxies"] if p["name"] == f"{expected_first} · HY2")
         assert "dialer-proxy" not in hy2_node
         assert "up" not in hy2_node and "down" not in hy2_node
+        vless_node = next(p for p in profile["proxies"] if p["name"] == f"{expected_first} · VLESS")
+        assert "dialer-proxy" not in vless_node
+        exit_vless_node = next(p for p in profile["proxies"] if p["name"] == "US-1 · VLESS")
+        assert "dialer-proxy" not in exit_vless_node
 
         links = base64.b64decode(release[f"public/s/{token}/shadowrocket"]).decode().splitlines()
         assert any(link.startswith("anytls://") for link in links)
@@ -214,6 +219,8 @@ def test_transit_probe_uses_the_same_alice_entry_as_user_traffic() -> None:
                 "server": "198.51.100.10",
                 "port": 62417,
                 "password": "device-secret",
+                "idle-session-timeout": 60,
+                "min-idle-session": 2,
                 "dialer-proxy": "Alice-Transit",
             }
         ],
@@ -242,5 +249,6 @@ def test_transit_probe_uses_the_same_alice_entry_as_user_traffic() -> None:
     assert endpoint["disable-reuse"] is True
     assert updated["listeners"][0]["proxy"] == endpoint["name"]
     assert updated["proxies"][0]["dialer-proxy"] == "Alice-Transit"
-    assert updated["proxies"][0]["min-idle-session"] == 0
+    assert updated["proxies"][0]["min-idle-session"] == 2
+    assert updated["proxies"][0]["idle-session-timeout"] == 60
     assert len([p for p in updated["proxies"] if p["name"] == endpoint["name"]]) == 1

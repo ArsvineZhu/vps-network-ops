@@ -25,7 +25,9 @@ def test_candidates_include_current_and_direct_and_explore_other_routes() -> Non
     second = transit.candidates(members, provider, proxy("DIRECT", 800), "node-10", 1)
 
     assert "DIRECT" in first and "node-10" in first
-    assert first[-1] != second[-1]
+    # Remaining pool has 11 nodes; strided picks on round 0 span distinct regions (index 0 and 5).
+    assert first[2:] == ["node-0", "node-5"]
+    assert second[2:] == ["node-1", "node-6"]
     assert len(first) <= 4
     assert len(first) == len(set(first))
 
@@ -61,6 +63,8 @@ def test_probe_measures_warm_download_on_the_same_connection(monkeypatch) -> Non
             self.remaining -= size
             return b"x" * size
 
+    now = [0.0]
+
     class Connection:
         instance: "Connection"
 
@@ -76,12 +80,19 @@ def test_probe_measures_warm_download_on_the_same_connection(monkeypatch) -> Non
             self.ranges.append(headers["Range"])
 
         def getresponse(self) -> Response:
+            # Simulate TTFB delay on both requests; only cold_seconds should include TTFB.
+            now[0] += 1.5 if len(self.ranges) == 1 else 2.0
             return Response(int(self.ranges[-1].split("-")[1]) + 1)
 
         def close(self) -> None:
             self.closed = True
 
+    def fake_monotonic() -> float:
+        now[0] += 0.001
+        return now[0]
+
     monkeypatch.setattr(transit.http.client, "HTTPSConnection", Connection)
+    monkeypatch.setattr(transit.time, "monotonic", fake_monotonic)
     controller = Controller()
     sample = transit.probe(
         cast("transit.Controller", cast(object, controller)),
@@ -97,6 +108,8 @@ def test_probe_measures_warm_download_on_the_same_connection(monkeypatch) -> Non
     ]
     assert Connection.instance.closed
     assert sample.bytes_downloaded == transit.PROBE_BYTES
+    assert sample.cold_seconds >= 1.5
+    assert sample.seconds < 0.5
 
 
 def test_manually_selected_transit_is_left_untouched(tmp_path, monkeypatch) -> None:
@@ -121,3 +134,90 @@ def test_manually_selected_transit_is_left_untouched(tmp_path, monkeypatch) -> N
     config.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(transit, "Controller", ManualController)
     transit.run_round(config, "Alice-Transit", transit.PROBE_PORT, 0)
+
+
+def test_run_round_closes_stale_transit_only_when_switching(tmp_path, monkeypatch) -> None:
+    class FakeController:
+        instances: list["FakeController"] = []
+
+        def __init__(self, _config: transit.ClientConfig) -> None:
+            self.selected: list[tuple[str, str]] = []
+            self.closed_calls: list[tuple[str, str]] = []
+            FakeController.instances.append(self)
+
+        def proxies(self) -> transit.Proxies:
+            return transit.Proxies(
+                proxies={
+                    "Alice-Transit": transit.Proxy(name="Alice-Transit", now="Alice-Transit-Auto"),
+                    "Alice-Transit-Measured": transit.Proxy(
+                        name="Alice-Transit-Measured",
+                        now="current",
+                        all=["DIRECT", "current", "fast"],
+                    ),
+                    "Alice-Transit-Probe": transit.Proxy(
+                        name="Alice-Transit-Probe",
+                        all=["DIRECT", "current", "fast"],
+                    ),
+                    "DIRECT": proxy("DIRECT", 300),
+                }
+            )
+
+        def provider(self) -> transit.Provider:
+            return transit.Provider(
+                proxies=[proxy("current", 120), proxy("fast", 150)],
+                testUrl="https://example.com/ping",
+            )
+
+        def select(self, group: str, name: str) -> None:
+            self.selected.append((group, name))
+
+        def close_stale_transit(self, transit_name: str, keep: str) -> int:
+            self.closed_calls.append((transit_name, keep))
+            return 2
+
+    speeds = {"current": 1.0, "fast": 0.2, "DIRECT": 3.0}
+
+    def fake_probe(
+        _controller: transit.Controller, _transit: str, name: str, _origin: str, _port: int
+    ) -> transit.Measurement:
+        return transit.Measurement(name, speeds[name], transit.PROBE_BYTES, cold_seconds=1.0)
+
+    config = tmp_path / "config.yaml"
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(transit, "Controller", FakeController)
+    monkeypatch.setattr(transit, "probe", fake_probe)
+
+    transit.run_round(config, "Alice-Transit", transit.PROBE_PORT, 0)
+    assert FakeController.instances[-1].selected == [("Alice-Transit-Measured", "fast")]
+    assert FakeController.instances[-1].closed_calls == [("Alice-Transit", "fast")]
+
+    speeds["fast"] = 0.9
+    transit.run_round(config, "Alice-Transit", transit.PROBE_PORT, 0)
+    assert FakeController.instances[-1].selected == []
+    assert FakeController.instances[-1].closed_calls == []
+
+
+def test_close_stale_transit_only_closes_other_transit_chains(monkeypatch) -> None:
+    requests: list[tuple[str, str]] = []
+    payload = {
+        "connections": [
+            {"id": "c1", "chains": ["HK-02", "Alice-Transit-Measured", "Alice-Transit"]},
+            {"id": "c2", "chains": ["US-03", "Alice-Transit-Measured", "Alice-Transit"]},
+            {"id": "c3", "chains": ["DIRECT", "Domestic"]},
+        ]
+    }
+
+    ctl = transit.Controller(transit.ClientConfig())
+
+    def fake_request(method: str, path: str, _body: dict[str, str] | None = None) -> bytes:
+        requests.append((method, path))
+        if method == "GET":
+            import json
+
+            return json.dumps(payload).encode()
+        return b""
+
+    monkeypatch.setattr(ctl, "request", fake_request)
+    closed = ctl.close_stale_transit("Alice-Transit", "US-03")
+    assert closed == 1
+    assert requests == [("GET", "/connections"), ("DELETE", "/connections/c1")]

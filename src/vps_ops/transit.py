@@ -19,10 +19,10 @@ import yaml
 from pydantic import BaseModel, Field
 
 PROBE_PORT = 17897
-WARMUP_BYTES = 131_072
-PROBE_BYTES = 1_048_576
+WARMUP_BYTES = 2_097_152
+PROBE_BYTES = 2_097_152
 PROBE_PATH = "/rules/loyal-direct.yaml"
-INTERVAL_SECONDS = 1800
+INTERVAL_SECONDS = 3600
 TRANSIT = "Alice-Transit"
 LOG = logging.getLogger(__name__)
 
@@ -57,6 +57,15 @@ class Proxies(BaseModel):
 class Provider(BaseModel):
     proxies: list[Proxy]
     test_url: str = Field(alias="testUrl")
+
+
+class ConnectionInfo(BaseModel):
+    id: str
+    chains: list[str] = Field(default_factory=list)
+
+
+class Connections(BaseModel):
+    connections: list[ConnectionInfo] | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +151,20 @@ class Controller:
     def select(self, group: str, name: str) -> None:
         self.request("PUT", f"/proxies/{quote(group, safe='')}", {"name": name})
 
+    def close_stale_transit(self, transit: str, keep: str) -> int:
+        connections = Connections.model_validate_json(
+            self.request("GET", "/connections")
+        ).connections
+        closed = 0
+        for item in connections or []:
+            if transit in item.chains and item.chains and item.chains[0] != keep:
+                try:
+                    self.request("DELETE", f"/connections/{quote(item.id, safe='')}")
+                    closed += 1
+                except RuntimeError:
+                    continue
+        return closed
+
 
 def last_delay(proxy: Proxy, test_url: str) -> int:
     health = proxy.extra.get(test_url)
@@ -153,21 +176,39 @@ def last_delay(proxy: Proxy, test_url: str) -> int:
 def candidates(
     members: list[str], provider: Provider, direct: Proxy, current: str | None, round_index: int
 ) -> list[str]:
+    del direct
     available = set(members)
-    ranked = [proxy for proxy in [direct, *provider.proxies] if proxy.name in available]
-    ranked.sort(key=lambda proxy: last_delay(proxy, provider.test_url))
     chosen: list[str] = []
     for name in (current, "DIRECT"):
         if name is not None and name in available and name not in chosen:
             chosen.append(name)
-    for proxy in ranked:
-        if len(chosen) >= 3:
-            break
-        if proxy.name not in chosen and last_delay(proxy, provider.test_url) < 65_536:
-            chosen.append(proxy.name)
-    remaining = [proxy.name for proxy in ranked if proxy.name not in chosen]
-    if remaining and len(chosen) < 4:
-        chosen.append(remaining[round_index % len(remaining)])
+    pool = [
+        proxy.name
+        for proxy in provider.proxies
+        if proxy.name in available
+        and proxy.name not in chosen
+        and last_delay(proxy, provider.test_url) < 65_536
+    ]
+    if not pool:
+        seen = set(chosen)
+        pool = [
+            proxy.name
+            for proxy in provider.proxies
+            if proxy.name in available and proxy.name not in seen
+        ]
+        seen.update(pool)
+        pool.extend(name for name in members if name not in seen)
+    slots = 4 - len(chosen)
+    if slots <= 0 or not pool:
+        return chosen
+    if len(pool) <= slots:
+        chosen.extend(pool)
+        return chosen
+    step = max(1, len(pool) // slots)
+    for idx in range(slots):
+        name = pool[(round_index + idx * step) % len(pool)]
+        if name not in chosen:
+            chosen.append(name)
     return chosen
 
 
@@ -182,8 +223,9 @@ def probe(controller: Controller, transit: str, name: str, origin: str, port: in
     connection.set_tunnel(target.hostname, target.port or 443)
     try:
 
-        def download(size: int) -> float:
+        def download(size: int, *, exclude_ttfb: bool) -> float:
             start = time.monotonic()
+            deadline = start + 12
             connection.request(
                 "GET",
                 PROBE_PATH,
@@ -196,21 +238,21 @@ def probe(controller: Controller, transit: str, name: str, origin: str, port: in
             response = connection.getresponse()
             if response.status != 206:
                 raise RuntimeError(f"Probe returned HTTP {response.status}, expected 206")
-            deadline = start + 12
+            transfer_start = time.monotonic() if exclude_ttfb else start
             received = 0
             while received < size:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Probe download timed out")
-                chunk = response.read(min(16_384, size - received))
+                chunk = response.read(min(65_536, size - received))
                 if not chunk:
                     break
                 received += len(chunk)
             if received != size:
                 raise RuntimeError(f"Probe returned {received} bytes, expected {size}")
-            return time.monotonic() - start
+            return max(time.monotonic() - transfer_start, 1e-6)
 
-        cold_seconds = download(WARMUP_BYTES)
-        elapsed = download(PROBE_BYTES)
+        cold_seconds = download(WARMUP_BYTES, exclude_ttfb=False)
+        elapsed = download(PROBE_BYTES, exclude_ttfb=True)
     finally:
         connection.close()
     return Measurement(name, elapsed, PROBE_BYTES, cold_seconds)
@@ -281,7 +323,11 @@ def run_round(config_path: Path, transit: str, port: int, round_index: int) -> N
     best = best_route(samples, measured.now)
     if best is not None and best.name in measured.all and best.name != measured.now:
         controller.select(f"{transit}-Measured", best.name)
-        LOG.info("Selected transit %s", best.name)
+        closed = controller.close_stale_transit(transit, best.name)
+        if closed:
+            LOG.info("Selected transit %s (closed %d stale connections)", best.name, closed)
+        else:
+            LOG.info("Selected transit %s", best.name)
     elif best is None:
         LOG.warning("No transit download completed; retaining the current selection")
     else:

@@ -61,7 +61,7 @@ def make_node(
             "client-fingerprint": "chrome",
             "skip-cert-verify": False,
             "idle-session-check-interval": 30,
-            "idle-session-timeout": 60 if desktop else 30,
+            "idle-session-timeout": 60,
             "min-idle-session": 2 if desktop else 0,
             "dialer-proxy": hop.transit,
         }
@@ -88,7 +88,6 @@ def make_node(
         "servername": hop.reality.sni,
         "client-fingerprint": "chrome",
         "reality-opts": {"public-key": state.public_key, "short-id": state.short_id},
-        "dialer-proxy": hop.transit,
     }
 
 
@@ -356,12 +355,7 @@ const PROBE_PORT = 17897;
 function main(config) {{
   if (!AIRPORT_URL.startsWith("http") || AIRPORT_URL.includes("替换为")) return config;
   const directGroup = (config["proxy-groups"] || []).find(group => group.name === "{hop.direct}");
-  const proxies = (config.proxies || [])
-    .filter(proxy => proxy.name !== "{probe_endpoint}")
-    .map(proxy => proxy.type === "anytls" && proxy["dialer-proxy"] === "{hop.transit}"
-      ? {{ ...proxy, "min-idle-session": 0, "idle-session-check-interval": 6, "idle-session-timeout": 6 }}
-      : proxy
-    );
+  const proxies = (config.proxies || []).filter(proxy => proxy.name !== "{probe_endpoint}");
   const directNode = proxies.find(proxy =>
     (directGroup?.proxies || []).includes(proxy.name) && proxy["dialer-proxy"] === "{hop.transit}"
   );

@@ -41,7 +41,7 @@ vm.runInNewContext(script, {
     if (state['Alice-Transit-Auto'] !== 'current') throw new Error('changed live traffic during measurement');
     requests++;
     now += { DIRECT: 5000, current: 4000, fast: 1000 }[state['Alice-Transit-Probe']];
-    cb(null, { status: 206 }, new Uint8Array(524288));
+    cb(null, { status: 206 }, new Uint8Array(1048576));
   } },
   $done: () => process.stdout.write(JSON.stringify({ state, requests, stored })),
 }, { timeout: 5000 });
@@ -101,7 +101,7 @@ const context = {
   $httpClient: {
     get: (options, cb) => {
       requests++;
-      if (options.node !== 'Alice-Transit-Probe' || options.headers.Range !== 'bytes=0-524287') {
+      if (options.node !== 'Alice-Transit-Probe' || options.headers.Range !== 'bytes=0-1048575') {
         throw new Error('measurement must use the dedicated tunnel probe and byte range');
       }
       const route = state['Alice-Transit-Probe'];
@@ -110,7 +110,7 @@ const context = {
         : { DIRECT: input.scenario === 'direct_fast' ? 500 : 4000, current: 4000, fast: 1000 };
       now += speeds[route];
       if (input.scenario === 'manual_during_test') state['Alice-Transit'] = 'manual-route';
-      const length = input.scenario === 'incomplete' && route === 'fast' ? 100 : 524288;
+      const length = input.scenario === 'incomplete' && route === 'fast' ? 100 : 1048576;
       cb(null, { status: 206 }, new Uint8Array(length));
     },
   },
@@ -163,7 +163,55 @@ vm.runInNewContext(input.script, {
     )
     panel = json.loads(result.stdout)
     assert "fast" in panel["content"]
-    assert "4.2 Mbps" in panel["content"]
+    assert "8.4 Mbps" in panel["content"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed to run the mobile script")
+def test_mobile_transit_strides_across_many_candidates() -> None:
+    script = Path("src/vps_ops/assets/mobile_transit.js").read_text(encoding="utf-8")
+    script = script.replace("__TRANSIT_NAME__", json.dumps("Alice-Transit"))
+    script = script.replace("__PROBE_URL__", json.dumps("https://example.com/test"))
+    harness = r"""
+const fs = require('fs');
+const vm = require('vm');
+const script = fs.readFileSync(0, 'utf8');
+const state = {
+  'Alice-Transit': 'Alice-Transit-Auto',
+  'Alice-Transit-Measured': 'n0',
+  'Alice-Transit-Probe': 'DIRECT',
+};
+const members = ['DIRECT', ...Array.from({ length: 12 }, (_, i) => `n${i}`)];
+const probed = [];
+const stored = {};
+let now = 1000000;
+vm.runInNewContext(script, {
+  Date: { now: () => now },
+  console: { log: () => {} },
+  $script: { type: 'http-request' },
+  $persistentStore: { read: k => stored[k], write: (v, k) => { stored[k] = v; return true; } },
+  $config: {
+    getSelectedPolicy: name => state[name] || null,
+    getSubPolicies: (_name, cb) => cb(JSON.stringify(members.map(n => ({ name: n, type: 'proxy' })))),
+    setSelectPolicy: (group, name) => { state[group] = name; return true; },
+  },
+  $httpClient: { get: (_options, cb) => {
+    probed.push(state['Alice-Transit-Probe']);
+    now += 1000;
+    cb(null, { status: 206 }, new Uint8Array(1048576));
+  } },
+  $done: () => process.stdout.write(JSON.stringify({ probed })),
+}, { timeout: 5000 });
+"""
+    result = subprocess.run(
+        ["node", "-e", harness],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+    probed = json.loads(result.stdout)["probed"]
+    assert probed == ["DIRECT", "n0", "n1", "n6"]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed to run the mobile script")

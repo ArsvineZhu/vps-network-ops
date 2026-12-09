@@ -12,4 +12,4 @@
 
 `hop_config.py` 管理私有设置和设备状态，`hop.py` 构建服务端发布，`subscriptions.py` 生成客户端订阅，`hop_routing.py` 与 `routing.py` 定义客户端分组。Python 节点命令维护 systemd 服务和当前发布。所有 IP 证书由订阅 Caddy 签发，续期后同步文件，sing-box 热加载。
 
-AnyTLS 和 VLESS 可以接入机场作为客户端到 Hop 的中转，HY2 使用直接的 UDP 入口和 BBR 拥塞控制，带宽由连接动态探测。Windows 测速程序和 iOS 模块走候选线路下载数据来选路，和服务器的 TCP 转发各自独立。测吞吐应分开测设备到 Hop、Hop 到目标、以及经商业出口的完整路径。
+AnyTLS 接入机场作为客户端到 Hop 的中转，HY2 使用直接的 UDP 入口和 BBR 拥塞控制，VLESS REALITY 作为直连 TCP 备线；带宽由连接动态探测。Windows 测速程序和 iOS 模块走候选线路下载数据来选路，和服务器的 TCP 转发各自独立。测吞吐应分开测设备到 Hop、Hop 到目标、以及经商业出口的完整路径。

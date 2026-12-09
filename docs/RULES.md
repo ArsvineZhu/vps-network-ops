@@ -4,7 +4,7 @@
 
 Alice 的 Mihomo 和 Shadowrocket 完整订阅使用同一套分组。`DIRECT` 是设备本地网络，`Alice-Direct` 是 Alice VPS 出口，`ISP` 内手动选择一个固定 Decodo 出口。OpenAI、Claude、Google 搜索与登录、Gemini、Cursor、Perplexity 和 OpenRouter 默认使用 `ISP`，各组可单独选择。Google 搜索、登录和 Gemini 共享 `Google` 组。使用外部账号登录时，登录域名按身份提供方的规则处理。
 
-Windows 的每个 ISP 出口提供 `AUTO` 选项：优先使用直连 Alice 的 HY2，连接不可用时依次回退到经所选中转的 AnyTLS 和 VLESS，三个入口使用同一固定出口 IP。手机订阅保留现有中转选择。
+Windows 的每个 ISP 出口提供 `AUTO` 选项：优先使用直连 Alice 的 HY2，连接不可用时依次回退到经所选中转的 AnyTLS 和直连 Alice 的 VLESS，三个入口使用同一固定出口 IP。手机订阅保留现有中转选择。
 
 `Google-Apps`、`YouTube`、金融、娱乐、票务、电信等类别使用 VPS 或本地直连。`HuggingFace` 将 Hub、Xet 和 LFS 归入同一组，默认使用 VPS。校园联网探针、`edu.cn`、常见局域网域名与私有 IPv4 地址默认直连；校园和局域网域名使用系统 DNS。Mihomo 的其他直连域名通过本地加密 DNS 解析，代理流量的公共 DNS 默认通过 Alice。选定的 ISP 出口失去 UDP 能力时，该组的 UDP 流量被拒绝。
 

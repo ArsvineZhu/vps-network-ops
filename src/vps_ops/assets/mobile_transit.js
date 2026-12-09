@@ -5,7 +5,7 @@
     const automatic = transit + "-Auto";
     const measured = transit + "-Measured";
     const probe = transit + "-Probe";
-    const bytes = 524288;
+    const bytes = 1048576;
     const limit = 4;
     const lockKey = "vps-ops." + transit + ".lock";
     const roundKey = "vps-ops." + transit + ".round";
@@ -126,12 +126,16 @@
         }
         const others = available.filter((name) => !selected.includes(name));
         const round = Number($persistentStore.read(roundKey) || 0);
-        let used = 0;
-        while (selected.length < limit && used < others.length) {
-            selected.push(others[(round + used) % others.length]);
-            used++;
+        const slots = Math.min(limit - selected.length, others.length);
+        const step = Math.max(
+            1,
+            Math.floor(others.length / Math.max(1, slots)),
+        );
+        for (let used = 0; used < slots; used++) {
+            const candidate = others[(round + used * step) % others.length];
+            if (!selected.includes(candidate)) selected.push(candidate);
         }
-        $persistentStore.write(String(round + used), roundKey);
+        $persistentStore.write(String(round + 1), roundKey);
         const samples = [];
 
         function complete() {
